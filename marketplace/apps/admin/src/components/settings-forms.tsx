@@ -1,0 +1,384 @@
+'use client';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { Loader2, Lock, Plus, Save } from 'lucide-react';
+import type { AdminPermission } from '@cm/shared';
+import type { CategoryRow, HelpArticleRow, PromotionRow, ReviewWorkflowSettings, SettingsResponse, TemplateRow } from '@/lib/admin-types';
+import { humanize, isoToLocalInput } from '@/lib/format';
+import { Flash, FormError } from './actions';
+import { Modal } from './modal';
+import { useCan } from './staff-context';
+import { useSave } from './use-save';
+
+function SaveBar({ pending, flash, error, label = 'Save', permission = 'settings.manage', disabled }: { pending: boolean; flash: string | null; error: string | null; label?: string; permission?: AdminPermission; disabled?: boolean }) {
+  const can = useCan();
+  const allowed = can(permission);
+  return (
+    <div className="space-y-2">
+      <FormError message={error} />
+      <div className="flex items-center justify-end gap-3">
+        {!allowed && <span className="me-auto text-[12px] text-muted">Requires the &quot;{permission}&quot; permission</span>}
+        <Flash message={flash} />
+        <button type="submit" className="btn btn-primary btn-sm" disabled={!allowed || pending || disabled}>
+          {pending ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : <Save aria-hidden className="size-3.5" />}
+          {label}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function F({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      {children}
+      {hint && !error && <p className="field-hint">{hint}</p>}
+      {error && <p className="field-error">{error}</p>}
+    </div>
+  );
+}
+
+// ---------------- Review workflow ----------------
+export function ReviewWorkflowForm({ current }: { current: ReviewWorkflowSettings }) {
+  const id = useId();
+  const { pending, error, fields, flash, save } = useSave();
+  const [windowHours, setWindowHours] = useState(String(current.businessReviewWindowHours));
+  const [reminders, setReminders] = useState(current.reminderHours.join(', '));
+  const [offerExpiry, setOfferExpiry] = useState(String(current.offerExpiryHours));
+  const [preReview, setPreReview] = useState(current.platformPreReviewRequired);
+  const [local, setLocal] = useState<Record<string, string>>({});
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    const w = Number(windowHours);
+    const o = Number(offerExpiry);
+    const r = reminders.split(',').map((x) => x.trim()).filter(Boolean).map(Number);
+    if (!Number.isInteger(w) || w < 1 || w > 720) errs.businessReviewWindowHours = 'Whole hours between 1 and 720';
+    if (!Number.isInteger(o) || o < 1 || o > 720) errs.offerExpiryHours = 'Whole hours between 1 and 720';
+    if (r.length > 5 || r.some((x) => !Number.isInteger(x) || x < 1)) errs.reminderHours = 'Up to 5 whole numbers of hours, separated by commas';
+    setLocal(errs);
+    if (Object.keys(errs).length) return;
+    await save('PUT', '/v1/admin/settings/review-workflow', { businessReviewWindowHours: w, reminderHours: r, offerExpiryHours: o, platformPreReviewRequired: preReview, autoApproveEnabled: false }, 'Review workflow saved');
+  }
+  const errs = { ...local, ...fields };
+  return (
+    <form onSubmit={submit} className="card max-w-2xl space-y-4 p-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <F id={`${id}-w`} label="Business review window (hours)" error={errs.businessReviewWindowHours} hint="Time a business has to review submitted content">
+          <input id={`${id}-w`} className="input" inputMode="numeric" value={windowHours} onChange={(e) => setWindowHours(e.target.value)} aria-invalid={!!errs.businessReviewWindowHours} />
+        </F>
+        <F id={`${id}-o`} label="Offer expiry (hours)" error={errs.offerExpiryHours} hint="Unanswered offers expire after this">
+          <input id={`${id}-o`} className="input" inputMode="numeric" value={offerExpiry} onChange={(e) => setOfferExpiry(e.target.value)} aria-invalid={!!errs.offerExpiryHours} />
+        </F>
+        <F id={`${id}-r`} label="Reminders (hours after submission)" error={errs.reminderHours} hint="Comma separated, e.g. 24, 48">
+          <input id={`${id}-r`} className="input" value={reminders} onChange={(e) => setReminders(e.target.value)} aria-invalid={!!errs.reminderHours} />
+        </F>
+      </div>
+      <label className="flex items-start gap-2 text-[13px]">
+        <input type="checkbox" className="mt-0.5" checked={preReview} onChange={(e) => setPreReview(e.target.checked)} />
+        <span>
+          <span className="font-semibold">Platform pre-review</span>
+          <span className="block text-[12px] text-muted">Our team checks content before the business sees it (uses the Content review queue).</span>
+        </span>
+      </label>
+      <div className="flex items-start gap-2 rounded-[12px] border border-line bg-cream-50 p-3 text-[13px]">
+        <Lock aria-hidden className="mt-0.5 size-4 text-muted" />
+        <span>
+          <span className="font-semibold">Automatic approval: off</span>
+          <span className="block text-[12px] text-muted">Stays disabled until the payment provider and legal terms support releasing money without a business decision.</span>
+        </span>
+      </div>
+      <SaveBar pending={pending} flash={flash} error={error} />
+    </form>
+  );
+}
+
+// ---------------- Feature flags ----------------
+export function FeatureFlagToggle({ flag }: { flag: { key: string; enabled: boolean; description: string | null } }) {
+  const can = useCan();
+  const { pending, error, flash, save } = useSave();
+  const locked = flag.key === 'arabic_ui' && !flag.enabled;
+  const allowed = can('settings.manage');
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <p className="font-mono text-[12.5px] font-semibold text-navy-900">{flag.key}</p>
+        <p className="text-[12.5px] text-muted">{flag.description ?? '—'}</p>
+        {locked && <p className="text-[12px] text-warning">Locked until every screen, message and notification is translated and tested.</p>}
+        {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      </div>
+      <div className="flex items-center gap-3">
+        <Flash message={flash} />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={flag.enabled}
+          aria-label={`${flag.key}: ${flag.enabled ? 'on' : 'off'}`}
+          disabled={!allowed || pending || locked}
+          title={!allowed ? 'Requires the "settings.manage" permission' : undefined}
+          onClick={() => save('PUT', `/v1/admin/feature-flags/${flag.key}`, { enabled: !flag.enabled }, flag.enabled ? 'Turned off' : 'Turned on')}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${flag.enabled ? 'bg-success' : 'bg-line-strong'}`}
+        >
+          <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[inset-inline-start] ${flag.enabled ? 'start-[22px]' : 'start-0.5'}`} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Promotions ----------------
+type PromoDraft = { name: string; side: 'business' | 'creator'; maxParticipants: string; maxDealsPerParticipant: string; startsAt: string; endsAt: string; active: boolean };
+
+export function PromotionEditor({ promotion }: { promotion?: PromotionRow }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const { pending, error, fields, flash, save } = useSave();
+  const initial: PromoDraft = promotion
+    ? {
+        name: promotion.name,
+        side: promotion.side,
+        maxParticipants: String(promotion.max_participants),
+        maxDealsPerParticipant: String(promotion.max_deals_per_participant),
+        startsAt: isoToLocalInput(promotion.starts_at),
+        endsAt: isoToLocalInput(promotion.ends_at),
+        active: promotion.active,
+      }
+    : { name: '', side: 'business', maxParticipants: '100', maxDealsPerParticipant: '1', startsAt: '', endsAt: '', active: false };
+  const [d, setD] = useState<PromoDraft>(initial);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const set = <K extends keyof PromoDraft>(k: K, v: PromoDraft[K]) => setD((x) => ({ ...x, [k]: v }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (d.name.trim().length < 3) errs.name = 'At least 3 characters';
+    const mp = Number(d.maxParticipants);
+    const md = Number(d.maxDealsPerParticipant);
+    if (!Number.isInteger(mp) || mp < 1) errs.maxParticipants = 'A whole number above 0';
+    if (!Number.isInteger(md) || md < 1 || md > 100) errs.maxDealsPerParticipant = 'Between 1 and 100';
+    const s = d.startsAt ? new Date(d.startsAt) : null;
+    const en = d.endsAt ? new Date(d.endsAt) : null;
+    if (!s || Number.isNaN(s.getTime())) errs.startsAt = 'Choose a start';
+    if (!en || Number.isNaN(en.getTime())) errs.endsAt = 'Choose an end';
+    else if (s && en <= s) errs.endsAt = 'End must be after start';
+    setLocal(errs);
+    if (Object.keys(errs).length) return;
+    const body = { name: d.name.trim(), side: d.side, maxParticipants: mp, maxDealsPerParticipant: md, startsAt: s!.toISOString(), endsAt: en!.toISOString(), active: d.active };
+    const ok = promotion ? await save('PUT', `/v1/admin/promotions/${promotion.id}`, body, 'Promotion saved') : await save('POST', '/v1/admin/promotions', body, 'Promotion created');
+    if (ok) {
+      setOpen(false);
+      if (!promotion) setD(initial);
+    }
+  }
+  const errs = { ...local, ...fields };
+  return (
+    <>
+      <span className="inline-flex items-center gap-2">
+        <Flash message={flash} />
+        <button type="button" className={`btn ${promotion ? 'btn-secondary btn-sm' : 'btn-primary'}`} onClick={() => setOpen(true)}>
+          {promotion ? 'Edit' : (<><Plus aria-hidden className="size-4" /> New promotion</>)}
+        </button>
+      </span>
+      <Modal open={open} onClose={() => setOpen(false)} title={promotion ? `Edit ${promotion.name}` : 'New promotion'}>
+        <form onSubmit={submit} className="space-y-4">
+          <F id={`${id}-n`} label="Name" error={errs.name}>
+            <input id={`${id}-n`} className="input" value={d.name} onChange={(e) => set('name', e.target.value)} maxLength={100} aria-invalid={!!errs.name} />
+          </F>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <F id={`${id}-s`} label="Applies to">
+              <select id={`${id}-s`} className="input" value={d.side} onChange={(e) => set('side', e.target.value as PromoDraft['side'])}>
+                <option value="business">Businesses</option>
+                <option value="creator">Creators</option>
+              </select>
+            </F>
+            <F id={`${id}-mp`} label="Max participants" error={errs.maxParticipants}>
+              <input id={`${id}-mp`} className="input" inputMode="numeric" value={d.maxParticipants} onChange={(e) => set('maxParticipants', e.target.value)} aria-invalid={!!errs.maxParticipants} />
+            </F>
+            <F id={`${id}-md`} label="Fee-free deals each" error={errs.maxDealsPerParticipant}>
+              <input id={`${id}-md`} className="input" inputMode="numeric" value={d.maxDealsPerParticipant} onChange={(e) => set('maxDealsPerParticipant', e.target.value)} aria-invalid={!!errs.maxDealsPerParticipant} />
+            </F>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <F id={`${id}-st`} label="Starts" error={errs.startsAt} hint="Your local time">
+              <input id={`${id}-st`} type="datetime-local" className="input" value={d.startsAt} onChange={(e) => set('startsAt', e.target.value)} aria-invalid={!!errs.startsAt} />
+            </F>
+            <F id={`${id}-en`} label="Ends" error={errs.endsAt} hint="Your local time">
+              <input id={`${id}-en`} type="datetime-local" className="input" value={d.endsAt} onChange={(e) => set('endsAt', e.target.value)} aria-invalid={!!errs.endsAt} />
+            </F>
+          </div>
+          <label className="inline-flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={d.active} onChange={(e) => set('active', e.target.checked)} /> Active (eligible accounts are enrolled on approval)
+          </label>
+          <SaveBar pending={pending} flash={null} error={error} label={promotion ? 'Save promotion' : 'Create promotion'} />
+        </form>
+      </Modal>
+    </>
+  );
+}
+
+// ---------------- Categories ----------------
+export function CategoryRowForm({ category }: { category?: CategoryRow }) {
+  const id = useId();
+  const { pending, error, flash, save } = useSave();
+  const [slug, setSlug] = useState(category?.slug ?? '');
+  const [name, setName] = useState(category?.name ?? '');
+  const [position, setPosition] = useState(String(category?.position ?? 0));
+  const [active, setActive] = useState(category?.active ?? true);
+  const slugOk = /^[a-z0-9-]{1,60}$/.test(slug);
+  const valid = slugOk && name.trim().length >= 2 && Number.isInteger(Number(position)) && Number(position) >= 0;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    const ok = await save('PUT', `/v1/admin/categories/${slug}`, { name: name.trim(), position: Number(position), active }, category ? 'Saved' : 'Category added');
+    if (ok && !category) {
+      setSlug('');
+      setName('');
+    }
+  }
+  return (
+    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_80px_auto_auto] items-end gap-3 px-4 py-2.5">
+      <div>
+        <label htmlFor={`${id}-slug`} className={category ? 'sr-only' : 'field-label'}>Slug</label>
+        {category ? (
+          <span className="font-mono text-[12.5px]">{category.slug}</span>
+        ) : (
+          <input id={`${id}-slug`} className="input" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} placeholder="e.g. pets" aria-invalid={!!slug && !slugOk} />
+        )}
+      </div>
+      <div>
+        <label htmlFor={`${id}-name`} className={category ? 'sr-only' : 'field-label'}>Name</label>
+        <input id={`${id}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+      </div>
+      <div>
+        <label htmlFor={`${id}-pos`} className={category ? 'sr-only' : 'field-label'}>Position</label>
+        <input id={`${id}-pos`} className="input" inputMode="numeric" value={position} onChange={(e) => setPosition(e.target.value)} />
+      </div>
+      <label className="inline-flex h-9 items-center gap-1.5 text-[13px]">
+        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active
+      </label>
+      <div className="flex items-center gap-2">
+        <Flash message={flash} />
+        <button type="submit" className="btn btn-secondary btn-sm" disabled={pending || !valid}>
+          {pending && <Loader2 aria-hidden className="size-3.5 animate-spin" />}
+          {category ? 'Save' : 'Add'}
+        </button>
+      </div>
+      {error && <p role="alert" className="col-span-full text-[12px] text-danger">{error}</p>}
+    </form>
+  );
+}
+
+// ---------------- Notification templates ----------------
+export function TemplateForm({ template }: { template: TemplateRow }) {
+  const id = useId();
+  const { pending, error, fields, flash, save } = useSave();
+  const [title, setTitle] = useState(template.title);
+  const [body, setBody] = useState(template.body);
+  const placeholders = Array.from(new Set((template.body + template.title).match(/\{\{\w+\}\}/g) ?? []));
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save('PUT', `/v1/admin/notification-templates/${template.type}`, { title: title.trim(), body: body.trim() }, 'Template saved');
+      }}
+      className="space-y-3"
+    >
+      <F id={`${id}-t`} label="Title" error={fields.title}>
+        <input id={`${id}-t`} className="input" value={title} onChange={(e) => setTitle(e.target.value)} minLength={2} maxLength={80} required />
+      </F>
+      <F id={`${id}-b`} label="Body" error={fields.body} hint={placeholders.length ? `Placeholders: ${placeholders.join(' ')}` : `${body.length}/300`}>
+        <textarea id={`${id}-b`} className="input" rows={2} value={body} onChange={(e) => setBody(e.target.value)} minLength={2} maxLength={300} required />
+      </F>
+      <SaveBar pending={pending} flash={flash} error={error} disabled={title === template.title && body === template.body} />
+    </form>
+  );
+}
+
+// ---------------- Help articles ----------------
+const HELP_CATEGORIES: HelpArticleRow['category'][] = ['account', 'creator_profiles', 'offers', 'payments', 'content', 'payouts', 'disputes'];
+
+export function HelpArticleForm({ article }: { article?: HelpArticleRow }) {
+  const id = useId();
+  const { pending, error, fields, flash, save } = useSave();
+  const [slug, setSlug] = useState(article?.slug ?? '');
+  const [category, setCategory] = useState<HelpArticleRow['category']>(article?.category ?? 'account');
+  const [title, setTitle] = useState(article?.title ?? '');
+  const [body, setBody] = useState(article?.body ?? '');
+  const [published, setPublished] = useState(article?.published ?? false);
+  const slugOk = /^[a-z0-9-]{1,80}$/.test(slug);
+  const valid = slugOk && title.trim().length >= 4 && body.trim().length >= 20;
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!valid) return;
+        const ok = await save('PUT', '/v1/admin/help-articles', { slug, category, title: title.trim(), body: body.trim(), published }, article ? 'Article saved' : 'Article created');
+        if (ok && !article) {
+          setSlug('');
+          setTitle('');
+          setBody('');
+        }
+      }}
+      className="space-y-3"
+    >
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <F id={`${id}-s`} label="Slug" error={fields.slug ?? (slug && !slugOk ? 'Lowercase letters, numbers and hyphens' : undefined)}>
+          <input id={`${id}-s`} className="input font-mono" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} readOnly={!!article} aria-readonly={!!article} />
+        </F>
+        <F id={`${id}-c`} label="Category">
+          <select id={`${id}-c`} className="input" value={category} onChange={(e) => setCategory(e.target.value as HelpArticleRow['category'])}>
+            {HELP_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {humanize(c)}
+              </option>
+            ))}
+          </select>
+        </F>
+        <label className="inline-flex items-center gap-2 self-end pb-2 text-[13px]">
+          <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Published
+        </label>
+      </div>
+      <F id={`${id}-t`} label="Title" error={fields.title}>
+        <input id={`${id}-t`} className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} />
+      </F>
+      <F id={`${id}-b`} label="Article" error={fields.body} hint={`${body.length}/8000 · at least 20 characters`}>
+        <textarea id={`${id}-b`} className="input" rows={6} value={body} onChange={(e) => setBody(e.target.value)} maxLength={8000} />
+      </F>
+      <SaveBar pending={pending} flash={flash} error={error} permission="support.manage" label={article ? 'Save article' : 'Create article'} disabled={!valid} />
+    </form>
+  );
+}
+
+// ---------------- Compliance ----------------
+export function ComplianceForm({ current }: { current: SettingsResponse['compliance'] }) {
+  const { pending, error, flash, save } = useSave();
+  const [v, setV] = useState(current);
+  const items: { key: keyof typeof current; label: string; hint: string }[] = [
+    { key: 'requirePermitForActivation', label: 'Require a verified permit before a creator profile goes live', hint: 'Approval is refused until the permit is verified.' },
+    { key: 'showPermitStatusPublicly', label: 'Show permit status on public creator profiles', hint: 'Only verified permits are ever shown as verified.' },
+    { key: 'requireBusinessReviewBeforeOffers', label: 'Businesses must be approved before sending offers', hint: 'New businesses wait in the review queue first.' },
+  ];
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save('PUT', '/v1/admin/settings/compliance', v, 'Compliance settings saved');
+      }}
+      className="space-y-4"
+    >
+      {items.map((i) => (
+        <label key={i.key} className="flex items-start gap-2.5 text-[13px]">
+          <input type="checkbox" className="mt-0.5" checked={v[i.key]} onChange={(e) => setV((x) => ({ ...x, [i.key]: e.target.checked }))} />
+          <span>
+            <span className="font-semibold">{i.label}</span>
+            <span className="block text-[12px] text-muted">{i.hint}</span>
+          </span>
+        </label>
+      ))}
+      <SaveBar pending={pending} flash={flash} error={error} disabled={JSON.stringify(v) === JSON.stringify(current)} />
+    </form>
+  );
+}
