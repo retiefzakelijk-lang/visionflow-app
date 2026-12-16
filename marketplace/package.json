@@ -2,9 +2,11 @@
   "name": "creator-marketplace",
   "private": true,
   "version": "0.1.0",
-  "description": "Creator Marketplace — UAE-first influencer-to-business marketplace (monorepo)",
+  "description": "Creator Marketplace \u2014 UAE-first influencer-to-business marketplace (monorepo)",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build:shared": "pnpm --filter @cm/shared build",
     "dev:api": "pnpm --filter @cm/api dev",
@@ -20,5 +22,10 @@
   "devDependencies": {
     "prettier": "^3.6.0",
     "typescript": "~5.9.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }
