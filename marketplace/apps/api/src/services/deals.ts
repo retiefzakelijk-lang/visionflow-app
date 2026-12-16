@@ -1,5 +1,5 @@
 import {
-  DEAL_STATUS_EXPLANATIONS,
+  statusExplanationFor,
   DEAL_STATUS_LABELS,
   DELIVERABLE_LABELS,
   PLATFORM_LABELS,
@@ -189,8 +189,8 @@ export async function summaryRows(sql: Sql, where: string, params: unknown[], li
       av_expires_at: Date | null;
     }
   >(
-    `SELECT d.*, b.business_name, b.logo_upload_id AS business_logo, (b.verification_status='verified') AS business_verified,
-            c.display_name AS creator_name, c.avatar_upload_id AS creator_avatar, (c.profile_verified_at IS NOT NULL) AS creator_verified,
+    `SELECT d.*, b.business_name, b.logo_upload_id AS business_logo, (b.verification_status='verified' AND NOT b.is_demo) AS business_verified,
+            c.display_name AS creator_name, c.avatar_upload_id AS creator_avatar, (c.profile_verified_at IS NOT NULL AND NOT c.is_demo) AS creator_verified,
             av.id AS av_id, av.sender_role AS av_sender_role, av.terms AS av_terms, av.price AS av_price, av.expires_at AS av_expires_at
        FROM deals d
        JOIN business_profiles b ON b.id = d.business_id
@@ -323,8 +323,8 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
       : await sql.maybe<{ stars: number; comment: string | null }>(`SELECT stars, comment FROM deal_ratings WHERE deal_id=$1 AND rater_role=$2`, [deal.id, viewer]);
 
   const parties = await sql.one<{ b_name: string; b_logo: string | null; b_verified: boolean; c_name: string; c_avatar: string | null; c_verified: boolean }>(
-    `SELECT b.business_name AS b_name, b.logo_upload_id AS b_logo, (b.verification_status='verified') AS b_verified,
-            c.display_name AS c_name, c.avatar_upload_id AS c_avatar, (c.profile_verified_at IS NOT NULL) AS c_verified
+    `SELECT b.business_name AS b_name, b.logo_upload_id AS b_logo, (b.verification_status='verified' AND NOT b.is_demo) AS b_verified,
+            c.display_name AS c_name, c.avatar_upload_id AS c_avatar, (c.profile_verified_at IS NOT NULL AND NOT c.is_demo) AS c_verified
        FROM business_profiles b, creator_profiles c WHERE b.id=$1 AND c.id=$2`,
     [deal.business_id, deal.creator_id],
   );
@@ -338,7 +338,7 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
   return {
     ...summary,
     viewerRole: viewer,
-    statusExplanation: DEAL_STATUS_EXPLANATIONS[deal.status],
+    statusExplanation: statusExplanationFor(deal.status, viewer),
     business: { id: deal.business_id, name: parties.b_name, avatarUrl: fileUrl(ctx, parties.b_logo), initials: initials(parties.b_name), verified: parties.b_verified },
     creator: { id: deal.creator_id, name: parties.c_name, avatarUrl: fileUrl(ctx, parties.c_avatar), initials: initials(parties.c_name), verified: parties.c_verified },
     activeOffer: activeOffer && viewer === 'creator' ? { ...activeOffer, quote: creatorView(activeOffer.quote) } : activeOffer,

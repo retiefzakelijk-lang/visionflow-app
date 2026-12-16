@@ -259,6 +259,26 @@ export const DEAL_STATUS_EXPLANATIONS: Record<DealStatus, string> = {
   on_hold: 'Our team has paused this deal while they review it.',
 };
 
+/** Wording addressed to the party who has to act; falls back to the neutral explanation. */
+const EXPLANATIONS_FOR: Record<'business' | 'creator', Partial<Record<DealStatus, string>>> = {
+  business: {
+    accepted_pending_payment: 'Both sides agreed. Complete the payment so the creator can start work.',
+    business_review: 'The creator submitted content. Review it against the agreed checklist.',
+    live_post_submitted: 'The creator submitted the live post link. Check it and confirm.',
+  },
+  creator: {
+    accepted_pending_payment: 'Both sides agreed. Work starts once the business completes payment.',
+    payment_funded: 'Payment is confirmed by our payment partner. You can start work.',
+    in_progress: 'You are working on the content. Upload it when it is ready.',
+    changes_requested: 'The business asked for changes within the agreed revisions. Upload a new version.',
+    awaiting_live_post: 'Publish the approved content, then submit the post link.',
+  },
+};
+
+export function statusExplanationFor(status: DealStatus, viewer: 'business' | 'creator' | 'admin'): string {
+  return (viewer !== 'admin' && EXPLANATIONS_FOR[viewer][status]) || DEAL_STATUS_EXPLANATIONS[status];
+}
+
 /** Groups for the deals list filter tabs (spec §7.6). */
 export const DEAL_LIST_GROUPS = {
   negotiating: ['draft', 'offer_sent', 'counter_offered'],

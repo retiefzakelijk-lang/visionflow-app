@@ -79,3 +79,12 @@ describe('deal state machine', () => {
     expect(ugc.find((x) => x.state === 'current')?.key).toBe('submitted');
   });
 });
+
+describe('statusExplanationFor', () => {
+  it('addresses the acting party and falls back to neutral wording', async () => {
+    const { statusExplanationFor, DEAL_STATUS_EXPLANATIONS } = await import('../src/deal-state-machine');
+    expect(statusExplanationFor('in_progress', 'creator')).toMatch(/^You are working/);
+    expect(statusExplanationFor('in_progress', 'business')).toBe(DEAL_STATUS_EXPLANATIONS.in_progress);
+    expect(statusExplanationFor('business_review', 'admin')).toBe(DEAL_STATUS_EXPLANATIONS.business_review);
+  });
+});
