@@ -26,6 +26,7 @@ const schema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().default(300),
   /** Per-IP limit for sign-in, registration and code endpoints. */
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).optional(),
   RUN_JOBS: z
     .enum(['true', 'false'])
     .default('true')

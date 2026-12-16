@@ -80,7 +80,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
 export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): Promise<FastifyInstance> {
   const cfg = opts.cfg ?? loadConfig();
   const app = Fastify({
-    logger: cfg.NODE_ENV === 'test' ? false : { level: cfg.NODE_ENV === 'production' ? 'info' : 'debug', redact: ['req.headers.authorization'] },
+    logger: cfg.NODE_ENV === 'test' ? false : { level: cfg.LOG_LEVEL ?? (cfg.NODE_ENV === 'production' ? 'info' : 'debug'), redact: ['req.headers.authorization'] },
     bodyLimit: 1024 * 1024,
     trustProxy: true,
   });
