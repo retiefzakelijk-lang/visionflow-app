@@ -42,6 +42,21 @@ iframe{border:0;width:100%;height:100%;display:block}
 .boot small{color:var(--muted)}
 .err{color:#C44747}
 .mbar,.mnote{display:none}
+.toasts{position:absolute;inset-inline:10px;top:10px;z-index:5;display:grid;gap:8px}
+.toast{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 8px 24px rgba(16,43,70,.25);font-size:14px}
+.toast header{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:13px}
+.toast header b{color:var(--ink)}
+.toast p{margin:6px 0 0;overflow-wrap:anywhere}
+.toast .code{font-size:26px;font-weight:700;letter-spacing:.12em;color:var(--navy);margin:6px 0 2px}
+.toast .acts{display:flex;gap:8px;margin-top:8px}
+.toast button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--navy);font-weight:600;cursor:pointer}
+.toast button.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+.toast button:focus-visible,.inbox button:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+.inbox{display:grid;gap:8px}
+.inbox .msg{background:var(--navy2);border:1px solid #2A4D70;border-radius:12px;padding:10px 12px;font-size:13px;color:#DCE4EC}
+.inbox .msg b{color:#fff}
+.inbox .msg .c{font-size:18px;font-weight:700;letter-spacing:.1em;color:#fff}
+.inbox .empty{color:#8FA4B8;font-size:13px;margin:0}
 @media (max-width:820px){
   .wrap{display:flex;flex-direction:column;height:auto;min-height:100%;padding:0;gap:0}
   aside{display:none}
@@ -62,7 +77,7 @@ iframe{border:0;width:100%;height:100%;display:block}
     <select id="who"></select>
     <button class="ghost" id="reset2" type="button">Reset</button>
   </div>
-  <p class="mnote">Demo with sample data and sandbox payments. Runs in this tab; Reset starts over.</p>
+  <p class="mnote">Demo with sample data and sandbox payments. Codes the app emails appear over the phone. Reset starts over.</p>
   <aside>
     <div>
       <span class="tag">Demo — sample data, sandbox payments</span>
@@ -75,6 +90,11 @@ iframe{border:0;width:100%;height:100%;display:block}
       <p class="pw">Every sample account uses the password <code>demo-password-2026</code>. Switching accounts keeps what you did.</p>
     </section>
     <section>
+      <h2>Demo inbox</h2>
+      <p class="fine" style="margin:0 0 8px">There is no real email or SMS here. Codes and messages the app sends (sign-up, verification, password reset) appear here, and briefly over the phone.</p>
+      <div class="inbox" id="inbox"><p class="empty">Nothing sent yet.</p></div>
+    </section>
+    <section>
       <h2>Things to try</h2>
       <ol>
         <li><b>Palm &amp; Bean Café:</b> open deal CM-1002 with Omar and pay for it in the sandbox checkout.</li>
@@ -83,6 +103,7 @@ iframe{border:0;width:100%;height:100%;display:block}
         <li><b>Nadia:</b> sent a counter-offer (CM-1001). Accept or decline it as Palm &amp; Bean Café.</li>
         <li><b>Layla:</b> open Earnings to see a completed, paid-out sample deal.</li>
         <li><b>Palm &amp; Bean Café:</b> browse Discover, open a creator and send a new offer.</li>
+        <li><b>New account:</b> sign out, create an account, and enter the code from the demo inbox.</li>
       </ol>
     </section>
     <div class="row">
@@ -97,6 +118,7 @@ iframe{border:0;width:100%;height:100%;display:block}
       <small id="bootNote">About 19 MB the first time. The database and API start inside this tab.</small>
     </div>
     <iframe id="app" title="Creator Marketplace app" hidden></iframe>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
   </div></div>
 </div>
 <script type="module">
@@ -133,6 +155,32 @@ iframe{border:0;width:100%;height:100%;display:block}
   $('who').addEventListener('change', (e) => frame.dataset.ready && open(e.target.value || null));
   for (const id of ['reset', 'reset2']) $(id).addEventListener('click', () => location.reload());
 
+  const codeOf = (body) => (/\b(\d{6})\b/.exec(body || '') || [])[1] || null;
+  const inboxItems = [];
+  function showMessages(list) {
+    for (const m of list) {
+      const code = codeOf(m.body);
+      const via = m.channel === 'sms' ? 'Text' : 'Email';
+      inboxItems.unshift({ ...m, code, via });
+      const t = document.createElement('div');
+      t.className = 'toast';
+      t.setAttribute('role', 'status');
+      t.innerHTML = `<header><span><b>Demo inbox</b> · ${via} to ${esc(m.recipient)}</span></header>
+        ${m.subject ? `<p><b>${esc(m.subject)}</b></p>` : ''}
+        ${code ? `<div class="code">${esc(code)}</div>` : `<p>${esc((m.body || '').slice(0, 220))}</p>`}
+        <div class="acts">${code ? '<button type="button" class="pri" data-copy>Copy code</button>' : ''}<button type="button" data-close>Close</button></div>`;
+      t.querySelector('[data-close]').addEventListener('click', () => t.remove());
+      t.querySelector('[data-copy]')?.addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(code); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Type it in: ' + code; }
+      });
+      $('toasts').prepend(t);
+      setTimeout(() => t.remove(), 30000);
+      while ($('toasts').children.length > 2) $('toasts').lastElementChild.remove();
+    }
+    $('inbox').innerHTML = inboxItems.slice(0, 8).map((m) => `<div class="msg"><b>${esc(m.via)} to ${esc(m.recipient)}</b><br>${m.code ? `<span class="c">${esc(m.code)}</span><br>` : ''}${esc(((m.subject ? m.subject + ' — ' : '') + (m.body || '')).slice(0, 300))}</div>`).join('');
+  }
+
   const setProgress = (label, f) => {
     $('bootLabel').textContent = label;
     $('bootBar').style.width = `${Math.round(f * 100)}%`;
@@ -141,7 +189,7 @@ iframe{border:0;width:100%;height:100%;display:block}
   try {
     const rt = await import('./demo-runtime.js');
     const app = await rt.boot(new URL('.', location.href), setProgress);
-    rt.serve(app, () => frame.contentWindow);
+    rt.serve(app, () => frame.contentWindow, showMessages);
     frame.dataset.ready = '1';
     frame.hidden = false;
     $('boot').remove();

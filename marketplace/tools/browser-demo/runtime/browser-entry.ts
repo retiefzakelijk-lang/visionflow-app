@@ -90,7 +90,27 @@ export interface ApiCall { type: 'demo-api'; id: number; method: string; url: st
 export interface ApiResult { type: 'demo-api-res'; id: number; status: number; headers: Record<string, string>; body: ArrayBuffer }
 
 /** Serve API calls posted by the app frame. Only messages from `frame` are answered. */
-export function serve(app: FastifyInstance, frame: () => Window | null) {
+export interface OutboundMessage { id: string; channel: string; recipient: string; subject: string | null; body: string | null; createdAt: string }
+
+/**
+ * Serve API calls posted by the app frame. Only messages from `frame` are answered.
+ * The demo has no real email or SMS: after each call, messages the API recorded in
+ * outbound_messages are handed to `onOutbound` so the page can show them.
+ */
+export function serve(app: FastifyInstance, frame: () => Window | null, onOutbound: (m: OutboundMessage[]) => void = () => {}) {
+  const db = (globalThis as unknown as { __pglite: PGlite }).__pglite;
+  const seen = new Set<string>();
+  const since = db.query<{ t: string }>(`SELECT now()::text AS t`).then((r) => r.rows[0]!.t);
+  const check = async () => {
+    const r = await db.query<OutboundMessage>(
+      `SELECT id, channel, recipient, subject, body, created_at::text AS "createdAt" FROM outbound_messages
+        WHERE created_at >= $1::timestamptz AND channel IN ('email','sms') ORDER BY created_at`,
+      [await since],
+    );
+    const fresh = r.rows.filter((m) => !seen.has(m.id));
+    fresh.forEach((m) => seen.add(m.id));
+    if (fresh.length) onOutbound(fresh);
+  };
   window.addEventListener('message', async (e: MessageEvent<ApiCall>) => {
     if (!e.data || e.data.type !== 'demo-api' || e.source !== frame()) return;
     const { id, method, url, headers, body } = e.data;
@@ -106,5 +126,6 @@ export function serve(app: FastifyInstance, frame: () => Window | null) {
     const out = r.rawPayload.slice().buffer as ArrayBuffer;
     const res: ApiResult = { type: 'demo-api-res', id, status: r.statusCode, headers: r.headers, body: out };
     (e.source as Window).postMessage(res, { targetOrigin: '*', transfer: [out] });
+    if (method !== 'GET') check().catch((err) => console.error(err));
   });
 }
