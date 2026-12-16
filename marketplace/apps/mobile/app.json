@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Creator Marketplace",
+    "slug": "creator-marketplace",
+    "scheme": "creatormarketplace",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.creatormarketplace.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Choose photos and videos to upload as portfolio items, deal content and evidence.",
+        "NSCameraUsageDescription": "Take photos for portfolio items and evidence screenshots."
+      }
+    },
+    "android": {
+      "package": "com.creatormarketplace.app",
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-localization",
+      "expo-font",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos and videos to upload as portfolio items, deal content and evidence."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

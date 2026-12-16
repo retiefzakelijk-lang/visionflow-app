@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import type { MeUser } from '@cm/shared';
+import { homeRouteFor } from './routing';
+
+const base: MeUser = {
+  id: 'u',
+  email: 'a@b.c',
+  fullName: 'A',
+  role: 'business',
+  status: 'active',
+  emailVerified: true,
+  phone: null,
+  phoneVerified: false,
+  mfaEnabled: false,
+  permissions: [],
+  marketingConsent: false,
+  business: null,
+  creator: null,
+};
+
+describe('homeRouteFor', () => {
+  it('sends signed-out and unverified users to auth screens', () => {
+    expect(homeRouteFor(null)).toBe('/welcome');
+    expect(homeRouteFor({ ...base, emailVerified: false })).toBe('/verify');
+  });
+
+  it('walks businesses through onboarding', () => {
+    expect(homeRouteFor(base)).toBe('/onboarding/business-details');
+    const business = { id: 'b', name: 'B', status: 'pending_review' as const, logoUrl: null, onboardingComplete: false };
+    expect(homeRouteFor({ ...base, business })).toBe('/onboarding/business-preferences');
+    expect(homeRouteFor({ ...base, business: { ...business, onboardingComplete: true } })).toBe('/discover');
+  });
+
+  it('keeps draft creators on the onboarding hub', () => {
+    const creator = { id: 'c', displayName: 'C', status: 'draft' as const, permitStatus: 'none' as never, avatarUrl: null, payoutStatus: 'not_started' as const };
+    const u = { ...base, role: 'creator' as const };
+    expect(homeRouteFor(u)).toBe('/onboarding/creator-profile');
+    expect(homeRouteFor({ ...u, creator })).toBe('/onboarding/creator');
+    expect(homeRouteFor({ ...u, creator: { ...creator, status: 'pending_review' } })).toBe('/opportunities');
+  });
+
+  it('routes staff away from the customer app', () => {
+    expect(homeRouteFor({ ...base, role: 'admin' })).toBe('/staff');
+  });
+});
