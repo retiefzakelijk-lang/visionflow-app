@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+.expo
+web-build
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+storage-data
+coverage

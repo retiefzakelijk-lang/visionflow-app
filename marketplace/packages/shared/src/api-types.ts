@@ -1,0 +1,624 @@
+/**
+ * Response DTOs returned by the API. These are the contract between apps/api and the
+ * mobile app / admin console. All money fields are integer minor units (fils).
+ * All timestamps are ISO-8601 strings.
+ */
+import type {
+  BusinessStatus,
+  CreatorStatus,
+  DeliverableType,
+  DeliveryMode,
+  DisputeOutcome,
+  DisputeReason,
+  MetricSource,
+  NotificationType,
+  PaymentStatus,
+  PermitStatus,
+  Platform,
+  UserRole,
+  UserStatus,
+} from './constants';
+import type { DealAction, DealListGroup, DealStatus } from './deal-state-machine';
+import type { FeeQuote } from './fees';
+import type { OfferVersionStatus } from './offers';
+import type { OfferTerms } from './schemas';
+import type { ChecklistItem } from './checklist';
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    /** Field-level validation errors: path -> message */
+    fields?: Record<string, string>;
+  };
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: number | null;
+  total?: number;
+}
+
+export interface MeUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  status: UserStatus;
+  emailVerified: boolean;
+  phone: string | null;
+  phoneVerified: boolean;
+  mfaEnabled: boolean;
+  permissions: string[];
+  marketingConsent: boolean;
+  business: { id: string; name: string; status: BusinessStatus; logoUrl: string | null; onboardingComplete: boolean } | null;
+  creator: {
+    id: string;
+    displayName: string;
+    status: CreatorStatus;
+    permitStatus: PermitStatus;
+    avatarUrl: string | null;
+    payoutStatus: PayoutAccountStatus;
+  } | null;
+}
+
+export interface AuthSession {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: string;
+  user: MeUser;
+}
+
+export type PayoutAccountStatus = 'not_started' | 'not_available' | 'pending' | 'enabled' | 'restricted';
+
+export interface Category {
+  slug: string;
+  name: string;
+}
+
+export interface CreatorCard {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+  initials: string;
+  emirate: string;
+  city: string;
+  primaryCategory: Category | null;
+  categories: Category[];
+  platforms: Platform[];
+  followers: number | null;
+  avgViews: number | null;
+  engagementBps: number | null;
+  uaeAudienceBps: number | null;
+  metricsSource: MetricSource | null;
+  startingPrice: number | null;
+  profileVerified: boolean;
+  permitVerified: boolean;
+  availableForWork: boolean;
+  isDemo: boolean;
+  saved: boolean;
+}
+
+export interface SocialAccountDTO {
+  id: string;
+  platform: Platform;
+  handle: string;
+  profileUrl: string;
+  followers: number;
+  avgViews: number | null;
+  avgLikes: number | null;
+  avgComments: number | null;
+  engagementBps: number | null;
+  uaeAudienceBps: number | null;
+  source: MetricSource;
+  updatedAt: string;
+  hasEvidence: boolean;
+}
+
+export interface PortfolioItemDTO {
+  id: string;
+  url: string | null;
+  format: 'image' | 'video';
+  platform: Platform | null;
+  caption: string | null;
+  publicPostUrl: string | null;
+  position: number;
+}
+
+export interface PackageDTO {
+  id: string;
+  title: string;
+  platform: Platform;
+  deliverableType: DeliverableType;
+  quantity: number;
+  maxDurationSeconds: number | null;
+  deliveryMode: DeliveryMode;
+  price: number;
+  deliveryDays: number;
+  revisionsIncluded: number;
+  usageRights: string;
+  usageRightsDays: number | null;
+  description: string | null;
+  addons: { id: string; title: string; price: number }[];
+  archived: boolean;
+}
+
+export interface CreatorProfileDTO extends CreatorCard {
+  bio: string | null;
+  languages: string[];
+  socialAccounts: SocialAccountDTO[];
+  portfolio: PortfolioItemDTO[];
+  packages: PackageDTO[];
+  rating: { average: number | null; count: number };
+  reviews: { id: string; stars: number; comment: string | null; businessName: string; createdAt: string }[];
+  permit: { status: 'verified'; expiresOn: string | null } | null;
+}
+
+/** The creator's own editable view (includes private fields; never served to businesses). */
+export interface MyCreatorProfileDTO extends CreatorProfileDTO {
+  status: CreatorStatus;
+  legalName: string | null;
+  reviewNote: string | null;
+  permitSubmission: {
+    status: PermitStatus;
+    permitNumber: string | null;
+    issuingAuthority: string | null;
+    expiresOn: string | null;
+    reviewNote: string | null;
+  } | null;
+  payoutStatus: PayoutAccountStatus;
+}
+
+export interface BusinessProfileDTO {
+  id: string;
+  businessName: string;
+  businessType: string;
+  category: Category | null;
+  description: string | null;
+  websiteUrl: string | null;
+  instagramHandle: string | null;
+  tiktokHandle: string | null;
+  emirate: string;
+  city: string;
+  area: string | null;
+  businessEmail: string | null;
+  businessPhone: string | null;
+  logoUrl: string | null;
+  status: BusinessStatus;
+  verified: boolean;
+  preferences: {
+    marketingGoal: string | null;
+    preferredCategories: string[];
+    budgetMin: number | null;
+    budgetMax: number | null;
+    preferredPlatforms: Platform[];
+    preferredEmirates: string[];
+  } | null;
+  isDemo: boolean;
+}
+
+export interface Counterpart {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  initials: string;
+  verified: boolean;
+}
+
+export interface OfferVersionDTO {
+  id: string;
+  version: number;
+  senderRole: 'business' | 'creator';
+  status: OfferVersionStatus;
+  terms: OfferTerms;
+  message: string | null;
+  expiresAt: string;
+  createdAt: string;
+  /** Role-appropriate quote: what the viewer would pay / receive for this version. */
+  quote: FeeQuote;
+}
+
+export interface DealSummaryDTO {
+  id: string;
+  reference: string;
+  status: DealStatus;
+  statusLabel: string;
+  nextStep: string;
+  needsMyAction: boolean;
+  counterpart: Counterpart;
+  deliverableSummary: string;
+  price: number;
+  deliveryMode: DeliveryMode;
+  deadlineAt: string | null;
+  updatedAt: string;
+  pendingOnRole: 'business' | 'creator' | null;
+  isDemo: boolean;
+}
+
+export interface ContentSubmissionDTO {
+  id: string;
+  version: number;
+  caption: string | null;
+  platform: Platform;
+  note: string | null;
+  durationSeconds: number | null;
+  status: 'submitted' | 'platform_flagged' | 'in_review' | 'changes_requested' | 'approved' | 'superseded';
+  files: { id: string; url: string | null; mimeType: string; fileName: string; sizeBytes: number }[];
+  createdAt: string;
+  reviews: {
+    id: string;
+    reviewerRole: 'business' | 'admin';
+    decision: string;
+    checklist: Record<string, boolean>;
+    failedItems: string[];
+    comment: string | null;
+    timestampSeconds: number | null;
+    createdAt: string;
+  }[];
+}
+
+export interface PostLinkDTO {
+  id: string;
+  url: string;
+  platform: Platform;
+  status: 'submitted' | 'confirmed' | 'flagged';
+  evidence: { id: string; url: string | null }[];
+  comment: string | null;
+  postedAt: string | null;
+  createdAt: string;
+}
+
+export interface MetricsSnapshotDTO {
+  id: string;
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  saves: number | null;
+  shares: number | null;
+  promoCodeUses: number | null;
+  linkClicks: number | null;
+  source: MetricSource;
+  capturedAt: string;
+  createdAt: string;
+  hasEvidence: boolean;
+}
+
+export interface PaymentDTO {
+  id: string;
+  status: PaymentStatus;
+  providerStatus: string | null;
+  provider: string;
+  amount: number;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+  refundedAmount: number;
+}
+
+export interface PayoutDTO {
+  id: string;
+  status: 'pending' | 'processing' | 'paid' | 'failed' | 'cancelled';
+  amount: number;
+  currency: string;
+  providerReferenceMasked: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DisputeDTO {
+  id: string;
+  status: 'open' | 'under_review' | 'resolved';
+  reason: DisputeReason;
+  description: string;
+  openedByRole: 'business' | 'creator';
+  outcome: DisputeOutcome | null;
+  resolution: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface ActivityEventDTO {
+  id: string;
+  type: string;
+  actorRole: string;
+  description: string;
+  fromStatus: DealStatus | null;
+  toStatus: DealStatus | null;
+  createdAt: string;
+}
+
+export interface DealDetailDTO extends DealSummaryDTO {
+  viewerRole: 'business' | 'creator' | 'admin';
+  statusExplanation: string;
+  business: Counterpart;
+  creator: Counterpart;
+  activeOffer: OfferVersionDTO | null;
+  agreedTerms: OfferTerms | null;
+  offerVersions: OfferVersionDTO[];
+  quote: FeeQuote | null;
+  timeline: { key: string; label: string; state: 'done' | 'current' | 'upcoming' }[];
+  checklist: ChecklistItem[];
+  revisionsIncluded: number;
+  revisionsUsed: number;
+  submissions: ContentSubmissionDTO[];
+  postLinks: PostLinkDTO[];
+  metrics: MetricsSnapshotDTO[];
+  payment: PaymentDTO | null;
+  payout: PayoutDTO | null;
+  dispute: DisputeDTO | null;
+  availableActions: DealAction[];
+  conversationId: string;
+  myRating: { stars: number; comment: string | null } | null;
+  canRate: boolean;
+  fundedAt: string | null;
+}
+
+export interface MessageDTO {
+  id: string;
+  conversationId: string;
+  kind: 'text' | 'offer' | 'system';
+  senderRole: 'business' | 'creator' | 'system' | 'admin';
+  senderName: string | null;
+  isMine: boolean;
+  body: string;
+  offerVersionId: string | null;
+  attachments: { id: string; url: string | null; fileName: string; mimeType: string }[];
+  createdAt: string;
+}
+
+export interface ConversationDTO {
+  id: string;
+  dealId: string | null;
+  counterpart: Counterpart;
+  lastMessage: { body: string; createdAt: string } | null;
+  unreadCount: number;
+}
+
+export interface CheckoutQuoteDTO {
+  dealId: string;
+  payable: boolean;
+  reason: string | null;
+  quote: FeeQuote;
+  explanation: string;
+  paymentMode: 'sandbox' | 'live' | 'unavailable';
+  supportedMethods: ('card' | 'apple_pay' | 'google_pay')[];
+  existingPayment: PaymentDTO | null;
+  legal: { termsUrl: string; refundPolicyUrl: string; privacyUrl: string };
+  releaseExplanation: string;
+}
+
+export interface CheckoutSessionDTO {
+  paymentId: string;
+  checkoutUrl: string;
+  returnUrlScheme: string;
+  status: PaymentStatus;
+  mode: 'sandbox' | 'live';
+}
+
+export interface CampaignDTO {
+  id: string;
+  business: Counterpart;
+  title: string;
+  goal: string;
+  description: string;
+  category: Category | null;
+  platforms: Platform[];
+  deliverableType: DeliverableType;
+  quantity: number;
+  deliveryMode: DeliveryMode;
+  compensationType: 'paid' | 'product_exchange' | 'mixed';
+  budgetMin: number | null;
+  budgetMax: number | null;
+  emirate: string | null;
+  locationDetails: string | null;
+  usageRights: string;
+  applicationDeadline: string;
+  contentDeadlineDays: number;
+  minFollowers: number | null;
+  requiresPermit: boolean;
+  status: 'draft' | 'published' | 'closed';
+  applicationCount?: number;
+  myApplication?: { id: string; status: ApplicationStatus } | null;
+  isDemo: boolean;
+  createdAt: string;
+}
+
+export type ApplicationStatus = 'submitted' | 'shortlisted' | 'accepted' | 'rejected' | 'withdrawn';
+
+export interface ApplicationDTO {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  creator: Counterpart;
+  pitch: string;
+  proposedPrice: number;
+  availability: string | null;
+  status: ApplicationStatus;
+  dealId: string | null;
+  createdAt: string;
+}
+
+export interface EarningsDTO {
+  pendingAmount: number;
+  processingAmount: number;
+  paidAmount: number;
+  payoutAccountStatus: PayoutAccountStatus;
+  walletSupported: boolean;
+  transactions: {
+    dealId: string;
+    dealReference: string;
+    businessName: string;
+    grossAmount: number;
+    platformFee: number;
+    otherDeductions: number;
+    netPayout: number;
+    status: 'awaiting_payment' | 'in_progress' | 'payout_pending' | 'payout_processing' | 'paid' | 'failed' | 'on_hold';
+    date: string;
+    providerReferenceMasked: string | null;
+  }[];
+}
+
+export interface StatsDTO {
+  range: { from: string; to: string };
+  totals: {
+    completedDeals: number;
+    activeDeals: number;
+    waitingForReview: number;
+    views: number;
+    likes: number;
+    comments: number;
+    saves: number;
+    promoCodeUses: number;
+    linkClicks: number;
+    spendOrEarnings: number;
+  };
+  viewsByDay: { date: string; views: number }[];
+  byCounterpart: { id: string; name: string; views: number; deals: number }[];
+  provenance: Record<MetricSource, number>;
+  needsAttention: { dealId: string; reference: string; label: string }[];
+  recentActivity: { dealId: string; reference: string; description: string; createdAt: string }[];
+}
+
+export interface NotificationDTO {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  dealId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface HelpArticleDTO {
+  id: string;
+  slug: string;
+  category: string;
+  title: string;
+  body: string;
+  updatedAt: string;
+}
+
+export interface SupportTicketDTO {
+  id: string;
+  reference: string;
+  subject: string;
+  category: string;
+  status: 'open' | 'pending_user' | 'escalated' | 'closed';
+  dealId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  messages?: { id: string; authorRole: string; authorName: string; body: string; createdAt: string }[];
+  requester?: { id: string; name: string; email: string };
+  assignee?: { id: string; name: string } | null;
+}
+
+export interface UploadTicketDTO {
+  uploadId: string;
+  uploadUrl: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  expiresAt: string;
+}
+
+export interface UploadDTO {
+  id: string;
+  purpose: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: 'pending' | 'uploaded' | 'rejected';
+  url: string | null;
+}
+
+export interface PublicConfigDTO {
+  brand: { name: string; supportEmail: string; primaryColor: string; accentColor: string };
+  paymentMode: 'sandbox' | 'live' | 'unavailable';
+  feeMode: string;
+  commissionBps: number;
+  categories: Category[];
+  emirates: string[];
+  legal: { termsUrl: string; privacyUrl: string; refundPolicyUrl: string };
+  promotion: { business: PromotionBanner | null; creator: PromotionBanner | null };
+  featureFlags: Record<string, boolean>;
+}
+
+export interface PromotionBanner {
+  id: string;
+  name: string;
+  headline: string;
+  detail: string;
+  endsAt: string;
+  remainingSlots: number;
+}
+
+/** Promotion status for the *current* account (drives "No commission on eligible first deals"). */
+export interface MyPromotionDTO {
+  eligible: boolean;
+  enrolled: boolean;
+  promotion: PromotionBanner | null;
+  dealsRemaining: number;
+}
+
+// -------- Admin --------
+export interface AdminOverviewDTO {
+  newUsers7d: number;
+  pendingCreatorReviews: number;
+  pendingBusinessReviews: number;
+  pendingPermitReviews: number;
+  activeDeals: number;
+  contentAwaitingReview: number;
+  openDisputes: number;
+  paymentsNeedingAttention: number;
+  completedDeals: number;
+  grossDealValue: number;
+  platformRevenue: number;
+  paymentMode: 'sandbox' | 'live' | 'unavailable';
+  dealsByStatus: { status: DealStatus; count: number }[];
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  status: UserStatus;
+  profileId: string | null;
+  profileName: string | null;
+  profileStatus: string | null;
+  handle: string | null;
+  isDemo: boolean;
+  createdAt: string;
+}
+
+export interface AdminPaymentRow {
+  id: string;
+  dealId: string;
+  dealReference: string;
+  provider: string;
+  providerReference: string | null;
+  amount: number;
+  fee: number;
+  currency: string;
+  status: PaymentStatus;
+  providerStatus: string | null;
+  webhookStatus: 'none' | 'processed' | 'failed' | 'pending';
+  refundedAmount: number;
+  payoutStatus: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogRow {
+  id: string;
+  actorId: string | null;
+  actorEmail: string | null;
+  actorRole: string;
+  action: string;
+  subjectType: string;
+  subjectId: string | null;
+  metadata: Record<string, unknown>;
+  ip: string | null;
+  createdAt: string;
+}
+
+export type { DealListGroup };
