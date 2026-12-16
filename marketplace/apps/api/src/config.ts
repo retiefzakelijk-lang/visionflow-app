@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().default(4000),
+  HOST: z.string().default('0.0.0.0'),
+  DATABASE_URL: z.string().default('postgres://cm:cm@localhost:5432/creator_marketplace'),
+  PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
+  CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8081,http://localhost:19006'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(30),
+  ADMIN_MFA_REQUIRED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  STORAGE_DRIVER: z.enum(['local']).default('local'),
+  STORAGE_DIR: z.string().default('./storage-data'),
+  STORAGE_SIGNING_SECRET: z.string().min(16),
+  PAYMENT_PROVIDER: z.enum(['mock', 'none']).default('mock'),
+  MOCK_PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
+  APP_RETURN_URL: z.string().default('creatormarketplace://checkout/return'),
+  EMAIL_DRIVER: z.enum(['log']).default('log'),
+  PUSH_DRIVER: z.enum(['log', 'expo']).default('log'),
+  ANALYTICS_HASH_SECRET: z.string().min(8).default('dev-analytics-secret'),
+  RATE_LIMIT_MAX: z.coerce.number().default(300),
+  /** Per-IP limit for sign-in, registration and code endpoints. */
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
+  RUN_JOBS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+});
+
+export type Config = z.infer<typeof schema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Invalid environment configuration:\n${msg}`);
+  }
+  const cfg = parsed.data;
+  // Hard safety rails (spec §10.1, §28): the mock provider can never run in production.
+  if (cfg.NODE_ENV === 'production' && cfg.PAYMENT_PROVIDER === 'mock') {
+    throw new Error('MockPaymentProvider must never be enabled in production. Set PAYMENT_PROVIDER to an approved provider or "none".');
+  }
+  if (cfg.PAYMENT_PROVIDER === 'mock' && !cfg.MOCK_PAYMENT_WEBHOOK_SECRET) {
+    throw new Error('MOCK_PAYMENT_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=mock');
+  }
+  if (cfg.NODE_ENV === 'production' && !cfg.ADMIN_MFA_REQUIRED) {
+    throw new Error('ADMIN_MFA_REQUIRED cannot be disabled in production');
+  }
+  return cfg;
+}

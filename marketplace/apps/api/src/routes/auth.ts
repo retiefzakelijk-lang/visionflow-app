@@ -1,0 +1,256 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  otpVerifySchema,
+  refreshSchema,
+  registerSchema,
+  resetPasswordSchema,
+  type AuthSession,
+} from '@cm/shared';
+import { z } from 'zod';
+import type { AppContext } from '../context';
+import type { Sql } from '../db';
+import { hashPassword, verifyPassword } from '../auth/password';
+import { newOpaqueToken, newOtpCode, sha256 } from '../auth/tokens';
+import { newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp';
+import { audit } from '../lib/audit';
+import { track } from '../lib/analytics';
+import { AppError, badRequest, unauthorized } from '../lib/errors';
+import { meDTO } from '../services/profiles';
+import { parse, requireUser } from '../server';
+
+const OTP_TTL_MINUTES = 10;
+const OTP_MAX_ATTEMPTS = 5;
+const RESEND_COOLDOWN_SECONDS = 60;
+const LOCKOUT_THRESHOLD = 8;
+
+async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfa: boolean, familyId: string = randomUUID(), ua?: string): Promise<AuthSession> {
+  const { token, expiresAt } = await ctx.tokens.signAccess({ sub: userId, role, mfa });
+  const refresh = newOpaqueToken();
+  await sql.exec(
+    `INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, user_agent) VALUES ($1,$2,$3,$4,$5)`,
+    [userId, sha256(refresh), familyId, new Date(Date.now() + ctx.cfg.REFRESH_TOKEN_TTL_DAYS * 86400_000), ua ?? null],
+  );
+  return { accessToken: token, refreshToken: refresh, accessTokenExpiresAt: expiresAt.toISOString(), user: await meDTO(ctx, userId, sql) };
+}
+
+async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string, purpose: 'verify_email' | 'reset_password') {
+  const recent = await sql.maybe<{ created_at: Date }>(
+    `SELECT created_at FROM verification_codes WHERE user_id=$1 AND purpose=$2 ORDER BY created_at DESC LIMIT 1`,
+    [userId, purpose],
+  );
+  if (recent && Date.now() - recent.created_at.getTime() < RESEND_COOLDOWN_SECONDS * 1000) {
+    const wait = Math.ceil(RESEND_COOLDOWN_SECONDS - (Date.now() - recent.created_at.getTime()) / 1000);
+    throw new AppError(429, 'RESEND_COOLDOWN', `Please wait ${wait} seconds before requesting another code`, undefined, { retryAfterSeconds: wait });
+  }
+  const code = newOtpCode();
+  await sql.exec(`UPDATE verification_codes SET consumed_at=now() WHERE user_id=$1 AND purpose=$2 AND consumed_at IS NULL`, [userId, purpose]);
+  await sql.exec(
+    `INSERT INTO verification_codes (user_id, purpose, code_hash, expires_at) VALUES ($1,$2,$3,$4)`,
+    [userId, purpose, sha256(`${userId}:${purpose}:${code}`), new Date(Date.now() + OTP_TTL_MINUTES * 60_000)],
+  );
+  await ctx.email.send({
+    to: email,
+    template: purpose,
+    subject: purpose === 'verify_email' ? 'Your verification code' : 'Reset your password',
+    body: `Your code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes.`,
+  });
+}
+
+/**
+ * Checks a one-time code. A wrong code increments the attempt counter, which must survive the
+ * request, so the failure is RETURNED (not thrown) and the caller throws after its transaction
+ * commits. Returns null when the code was valid and consumed.
+ */
+async function consumeCode(sql: Sql, userId: string, purpose: 'verify_email' | 'reset_password', code: string): Promise<AppError | null> {
+  const row = await sql.maybe<{ id: string; code_hash: string; attempts: number; expires_at: Date }>(
+    `SELECT * FROM verification_codes WHERE user_id=$1 AND purpose=$2 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+    [userId, purpose],
+  );
+  if (!row) return new AppError(400, 'CODE_INVALID', 'This code is invalid or has expired. Request a new code.');
+  if (row.expires_at.getTime() < Date.now()) return new AppError(400, 'CODE_EXPIRED', 'This code has expired. Request a new code.');
+  if (row.attempts >= OTP_MAX_ATTEMPTS) return new AppError(400, 'CODE_LOCKED', 'Too many incorrect attempts. Request a new code.');
+  if (row.code_hash !== sha256(`${userId}:${purpose}:${code}`)) {
+    await sql.exec(`UPDATE verification_codes SET attempts=attempts+1 WHERE id=$1`, [row.id]);
+    return new AppError(400, 'CODE_INVALID', 'That code is not correct. Check the code and try again.');
+  }
+  await sql.exec(`UPDATE verification_codes SET consumed_at=now() WHERE id=$1`, [row.id]);
+  return null;
+}
+
+export async function authRoutes(app: FastifyInstance) {
+  const ctx = app.ctx;
+  const strict = { config: { rateLimit: { max: ctx.cfg.AUTH_RATE_LIMIT_MAX, timeWindow: '1 minute' } } };
+
+  app.post('/auth/register', strict, async (req, reply) => {
+    const input = parse(registerSchema, req.body);
+    const session = await ctx.db.tx(async (sql) => {
+      const exists = await sql.maybe(`SELECT 1 FROM users WHERE email=$1`, [input.email]);
+      if (exists) {
+        // Same shape of error regardless of which field; do not reveal more than necessary.
+        throw new AppError(409, 'EMAIL_IN_USE', 'An account with this email already exists. Try signing in or resetting your password.', { email: 'Already registered' });
+      }
+      const user = await sql.one<{ id: string }>(
+        `INSERT INTO users (email, password_hash, full_name, phone, role, marketing_consent, terms_accepted_at)
+         VALUES ($1,$2,$3,$4,$5,$6,now()) RETURNING id`,
+        [input.email, await hashPassword(input.password), input.fullName, input.phoneNumber ? `${input.phoneCountryCode}${input.phoneNumber}` : null, input.role, input.marketingConsent],
+      );
+      await audit(sql, { id: user.id, role: input.role, ip: req.ip }, 'user.registered', 'user', user.id);
+      await track(sql, ctx.cfg.ANALYTICS_HASH_SECRET, 'signup_completed', user.id, { role: input.role });
+      await sendCode(ctx, sql, user.id, input.email, 'verify_email');
+      return issueSession(ctx, sql, user.id, input.role, false, undefined, req.headers['user-agent']);
+    });
+    return reply.status(201).send(session);
+  });
+
+  app.post('/auth/login', strict, async (req) => {
+    const input = parse(loginSchema, req.body);
+    const result = await ctx.db.tx(async (sql): Promise<AuthSession | null> => {
+      const user = await sql.maybe<{ id: string; password_hash: string | null; role: string; status: string; failed_login_count: number; locked_until: Date | null; mfa_secret: string | null; mfa_enabled_at: Date | null }>(
+        `SELECT * FROM users WHERE email=$1 FOR UPDATE`,
+        [input.email],
+      );
+      if (user?.locked_until && user.locked_until.getTime() > Date.now()) {
+        throw new AppError(429, 'ACCOUNT_LOCKED', 'Too many failed attempts. Try again in a few minutes or reset your password.');
+      }
+      const ok = await verifyPassword(input.password, user?.password_hash ?? null);
+      if (!user || !ok) {
+        if (user) {
+          const n = user.failed_login_count + 1;
+          await sql.exec(`UPDATE users SET failed_login_count=$2, locked_until=$3 WHERE id=$1`, [
+            user.id,
+            n,
+            n >= LOCKOUT_THRESHOLD ? new Date(Date.now() + 15 * 60_000) : null,
+          ]);
+        }
+        // Return (not throw) so the failed-attempt counter update is committed.
+        return null;
+      }
+      if (user.status === 'suspended' || user.status === 'deleted') {
+        throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended. Contact support for help.');
+      }
+      let mfa = false;
+      const staff = user.role === 'admin' || user.role === 'support';
+      if (staff && user.mfa_enabled_at && user.mfa_secret) {
+        if (!input.totp) throw new AppError(401, 'MFA_CODE_REQUIRED', 'Enter the 6-digit code from your authenticator app');
+        if (!verifyTotp(user.mfa_secret, input.totp)) throw new AppError(401, 'MFA_CODE_INVALID', 'That authenticator code is not correct');
+        mfa = true;
+      }
+      await sql.exec(`UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1`, [user.id]);
+      if (staff) await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.login', 'user', user.id, { mfa });
+      return issueSession(ctx, sql, user.id, user.role, mfa, undefined, req.headers['user-agent']);
+    });
+    if (!result) throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct');
+    return result;
+  });
+
+  app.post('/auth/refresh', strict, async (req) => {
+    const { refreshToken } = parse(refreshSchema, req.body);
+    const expired = () => unauthorized('Your session has expired. Please sign in again.');
+    const result = await ctx.db.tx(async (sql) => {
+      const row = await sql.maybe<{ id: string; user_id: string; family_id: string; expires_at: Date; revoked_at: Date | null }>(
+        `SELECT * FROM refresh_tokens WHERE token_hash=$1 FOR UPDATE`,
+        [sha256(refreshToken)],
+      );
+      if (!row) throw unauthorized('Your session has expired. Please sign in again.');
+      if (row.revoked_at) {
+        // Reuse of a rotated token: revoke the whole family (possible theft).
+        // Returned rather than thrown so the revocation commits.
+        await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE family_id=$1 AND revoked_at IS NULL`, [row.family_id]);
+        return null;
+      }
+      if (row.expires_at.getTime() < Date.now()) throw unauthorized('Your session has expired. Please sign in again.');
+      const user = await sql.one<{ role: string; status: string }>(`SELECT role, status FROM users WHERE id=$1`, [row.user_id]);
+      if (user.status === 'suspended' || user.status === 'deleted') throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.');
+      // Refresh never upgrades to an MFA session; staff must sign in with TOTP again.
+      const session = await issueSession(ctx, sql, row.user_id, user.role, false, row.family_id, req.headers['user-agent']);
+      await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE id=$1`, [row.id]);
+      return session;
+    });
+    if (!result) throw expired();
+    return result;
+  });
+
+  app.post('/auth/logout', async (req, reply) => {
+    const body = z.object({ refreshToken: z.string().optional() }).parse(req.body ?? {});
+    if (body.refreshToken) {
+      await ctx.db.sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL`, [sha256(body.refreshToken)]);
+    }
+    return reply.status(204).send();
+  });
+
+  app.post('/auth/verify', strict, async (req) => {
+    const user = requireUser(req);
+    const input = parse(otpVerifySchema, req.body);
+    if (input.channel !== 'email') throw badRequest('Phone verification is not available yet');
+    const failure = await ctx.db.tx(async (sql) => {
+      const err = await consumeCode(sql, user.id, 'verify_email', input.code);
+      if (err) return err;
+      await sql.exec(`UPDATE users SET email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1`, [user.id]);
+      return null;
+    });
+    if (failure) throw failure;
+    return meDTO(ctx, user.id);
+  });
+
+  app.post('/auth/verify/resend', strict, async (req) => {
+    const user = requireUser(req);
+    if (user.emailVerified) return { sent: false, alreadyVerified: true };
+    await ctx.db.tx((sql) => sendCode(ctx, sql, user.id, user.email, 'verify_email'));
+    return { sent: true, cooldownSeconds: RESEND_COOLDOWN_SECONDS };
+  });
+
+  app.post('/auth/password/forgot', strict, async (req) => {
+    const { email } = parse(forgotPasswordSchema, req.body);
+    const user = await ctx.db.sql.maybe<{ id: string }>(`SELECT id FROM users WHERE email=$1 AND status <> 'deleted'`, [email]);
+    if (user) {
+      await ctx.db.tx((sql) => sendCode(ctx, sql, user.id, email, 'reset_password')).catch(() => undefined);
+    }
+    // Identical response whether or not the email exists (spec §6.1 B3).
+    return { message: 'If an account exists for this email, we sent a code to reset your password.' };
+  });
+
+  app.post('/auth/password/reset', strict, async (req) => {
+    const input = parse(resetPasswordSchema, req.body);
+    const user = await ctx.db.sql.maybe<{ id: string }>(`SELECT id FROM users WHERE email=$1`, [input.email]);
+    if (!user) throw new AppError(400, 'CODE_INVALID', 'This code is invalid or has expired. Request a new code.');
+    const failure = await ctx.db.tx(async (sql) => {
+      const err = await consumeCode(sql, user.id, 'reset_password', input.code);
+      if (err) return err;
+      await sql.exec(`UPDATE users SET password_hash=$2, failed_login_count=0, locked_until=NULL WHERE id=$1`, [user.id, await hashPassword(input.password)]);
+      await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, [user.id]);
+      await audit(sql, { id: user.id, role: 'user', ip: req.ip }, 'user.password_reset', 'user', user.id);
+      return null;
+    });
+    if (failure) throw failure;
+    return { message: 'Your password was reset. Sign in with your new password.' };
+  });
+
+  // ---- Admin MFA enrolment (TOTP) ----
+  app.post('/auth/mfa/setup', strict, async (req) => {
+    const user = requireUser(req);
+    if (user.role !== 'admin' && user.role !== 'support') throw new AppError(403, 'FORBIDDEN', 'MFA enrolment is for staff accounts');
+    const row = await ctx.db.sql.one<{ mfa_enabled_at: Date | null }>(`SELECT mfa_enabled_at FROM users WHERE id=$1`, [user.id]);
+    if (row.mfa_enabled_at) throw new AppError(409, 'MFA_ALREADY_ENABLED', 'MFA is already enabled for this account');
+    const secret = newTotpSecret();
+    await ctx.db.sql.exec(`UPDATE users SET mfa_secret=$2 WHERE id=$1`, [user.id, secret]);
+    return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
+  });
+
+  app.post('/auth/mfa/enable', strict, async (req) => {
+    const user = requireUser(req);
+    const { code } = z.object({ code: z.string().regex(/^\d{6}$/) }).parse(req.body);
+    return ctx.db.tx(async (sql) => {
+      const row = await sql.one<{ mfa_secret: string | null; mfa_enabled_at: Date | null }>(`SELECT mfa_secret, mfa_enabled_at FROM users WHERE id=$1 FOR UPDATE`, [user.id]);
+      if (!row.mfa_secret || row.mfa_enabled_at) throw new AppError(409, 'MFA_NOT_PENDING', 'Start MFA setup first');
+      if (!verifyTotp(row.mfa_secret, code)) throw new AppError(400, 'MFA_CODE_INVALID', 'That authenticator code is not correct');
+      await sql.exec(`UPDATE users SET mfa_enabled_at=now() WHERE id=$1`, [user.id]);
+      await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.mfa_enabled', 'user', user.id);
+      return issueSession(ctx, sql, user.id, user.role, true, undefined, req.headers['user-agent']);
+    });
+  });
+
+  app.get('/me', async (req) => meDTO(ctx, requireUser(req).id));
+}

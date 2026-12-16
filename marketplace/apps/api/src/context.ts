@@ -1,0 +1,34 @@
+import type { Config } from './config';
+import type { Database } from './db';
+import type { TokenService } from './auth/tokens';
+import type { StorageProvider } from './providers/storage/types';
+import type { PaymentProvider } from './providers/payments/types';
+import type { EmailProvider } from './providers/email';
+import type { PushProvider } from './providers/push';
+import type { UrlSigner } from './lib/signed-urls';
+
+export interface AppContext {
+  cfg: Config;
+  db: Database;
+  tokens: TokenService;
+  storage: StorageProvider;
+  payments: PaymentProvider;
+  email: EmailProvider;
+  push: PushProvider;
+  signer: UrlSigner;
+  log: { info: (m: string) => void; warn: (m: string) => void; error: (m: string | object) => void };
+}
+
+/** Authenticated principal, loaded fresh from the DB on every request (suspensions apply instantly). */
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: 'business' | 'creator' | 'admin' | 'support';
+  status: 'active' | 'restricted' | 'suspended' | 'deleted';
+  permissions: string[];
+  emailVerified: boolean;
+  mfa: boolean;
+  businessId: string | null;
+  creatorId: string | null;
+}

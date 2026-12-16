@@ -1,0 +1,180 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import { ZodError, type ZodType } from 'zod';
+import { DealTransitionError, OfferRuleError, hasPermission, type AdminPermission } from '@cm/shared';
+import { loadConfig, type Config } from './config';
+import { Database } from './db';
+import { TokenService } from './auth/tokens';
+import { LocalDiskStorage } from './providers/storage/local';
+import { MockPaymentProvider } from './providers/payments/mock';
+import { UnavailablePaymentProvider } from './providers/payments/none';
+import { LogEmailProvider } from './providers/email';
+import { ExpoPushProvider, LogPushProvider } from './providers/push';
+import { UrlSigner } from './lib/signed-urls';
+import { AppError, forbidden, unauthorized } from './lib/errors';
+import type { AppContext, AuthUser } from './context';
+import { registerRoutes } from './routes';
+import { startJobs } from './jobs';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: AuthUser | null;
+  }
+  interface FastifyInstance {
+    ctx: AppContext;
+  }
+}
+
+export function parse<T>(schema: ZodType<T>, data: unknown): T {
+  return schema.parse(data ?? {});
+}
+
+export function requireUser(req: FastifyRequest): AuthUser {
+  if (!req.user) throw unauthorized();
+  if (req.user.status === 'suspended' || req.user.status === 'deleted') {
+    throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended. Contact support for help.');
+  }
+  return req.user;
+}
+
+export function requireRole(req: FastifyRequest, ...roles: AuthUser['role'][]): AuthUser {
+  const user = requireUser(req);
+  if (!roles.includes(user.role)) throw forbidden();
+  return user;
+}
+
+/** Staff guard: role admin/support, MFA-completed session, and the specific permission. */
+export function requireStaff(req: FastifyRequest, permission: AdminPermission): AuthUser {
+  const user = requireUser(req);
+  if (user.role !== 'admin' && user.role !== 'support') throw forbidden();
+  if (req.server.ctx.cfg.ADMIN_MFA_REQUIRED && !user.mfa) {
+    throw new AppError(403, 'MFA_REQUIRED', 'Multi-factor authentication is required for admin access');
+  }
+  if (!hasPermission(user.role, user.permissions, permission)) {
+    throw new AppError(403, 'PERMISSION_DENIED', `This action requires the "${permission}" permission`);
+  }
+  return user;
+}
+
+export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
+  const db = new Database(cfg.DATABASE_URL);
+  const payments =
+    cfg.PAYMENT_PROVIDER === 'mock'
+      ? new MockPaymentProvider(db.sql, cfg.MOCK_PAYMENT_WEBHOOK_SECRET!, cfg.PUBLIC_API_URL)
+      : new UnavailablePaymentProvider();
+  return {
+    cfg,
+    db,
+    tokens: new TokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_SECONDS),
+    storage: new LocalDiskStorage(cfg.STORAGE_DIR),
+    payments,
+    email: new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
+    push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
+    signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),
+    log,
+  };
+}
+
+export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): Promise<FastifyInstance> {
+  const cfg = opts.cfg ?? loadConfig();
+  const app = Fastify({
+    logger: cfg.NODE_ENV === 'test' ? false : { level: cfg.NODE_ENV === 'production' ? 'info' : 'debug', redact: ['req.headers.authorization'] },
+    bodyLimit: 1024 * 1024,
+    trustProxy: true,
+  });
+  const ctx = opts.ctx ?? buildContext(cfg, {
+    info: (m) => app.log.info(m),
+    warn: (m) => app.log.warn(m),
+    error: (m) => app.log.error(m),
+  });
+  app.decorate('ctx', ctx);
+  app.decorateRequest('user', null);
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cors, {
+    origin: cfg.CORS_ORIGINS.split(',').map((s) => s.trim()),
+    credentials: false,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  });
+  await app.register(rateLimit, { max: cfg.RATE_LIMIT_MAX, timeWindow: '1 minute' });
+
+  app.addHook('onRequest', async (req) => {
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) return;
+    try {
+      const claims = await ctx.tokens.verifyAccess(header.slice(7));
+      const row = await ctx.db.sql.maybe<{
+        id: string; email: string; full_name: string; role: AuthUser['role']; status: AuthUser['status']; permissions: string[]; email_verified_at: Date | null; business_id: string | null; creator_id: string | null;
+      }>(
+        `SELECT u.id, u.email, u.full_name, u.role, u.status, u.permissions, u.email_verified_at,
+                (SELECT id FROM business_profiles WHERE owner_user_id=u.id) AS business_id,
+                (SELECT id FROM creator_profiles WHERE user_id=u.id) AS creator_id
+           FROM users u WHERE u.id=$1`,
+        [claims.sub],
+      );
+      if (!row) return;
+      req.user = {
+        id: row.id,
+        email: row.email,
+        fullName: row.full_name,
+        role: row.role,
+        status: row.status,
+        permissions: row.permissions,
+        emailVerified: !!row.email_verified_at,
+        mfa: claims.mfa,
+        businessId: row.business_id,
+        creatorId: row.creator_id,
+      };
+    } catch {
+      throw new AppError(401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in again.');
+    }
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ZodError) {
+      const fields: Record<string, string> = {};
+      for (const issue of err.issues) {
+        const key = issue.path.join('.') || '_';
+        fields[key] ??= issue.message;
+      }
+      return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Some fields need attention', fields } });
+    }
+    if (err instanceof AppError) {
+      return reply.status(err.status).send({ error: { code: err.code, message: err.message, fields: err.fields, ...(err.details ?? {}) } });
+    }
+    if (err instanceof DealTransitionError) {
+      return reply.status(409).send({ error: { code: err.code, message: err.message } });
+    }
+    if (err instanceof OfferRuleError) {
+      return reply.status(409).send({ error: { code: err.code, message: err.message } });
+    }
+    const e = err as { statusCode?: number; code?: string; message: string };
+    if (e.statusCode === 429) {
+      return reply.status(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment and try again.' } });
+    }
+    if (e.code === '23505') {
+      return reply.status(409).send({ error: { code: 'CONFLICT', message: 'This action conflicts with an existing record' } });
+    }
+    if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
+      return reply.status(e.statusCode).send({ error: { code: e.code ?? 'BAD_REQUEST', message: e.message } });
+    }
+    req.log.error(err);
+    if (cfg.NODE_ENV === 'test') console.error(err);
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.' } });
+  });
+
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Not found' } }));
+
+  await registerRoutes(app);
+
+  if (cfg.RUN_JOBS && cfg.NODE_ENV !== 'test') {
+    const stop = startJobs(ctx);
+    app.addHook('onClose', async () => stop());
+  }
+  app.addHook('onClose', async () => {
+    if (!opts.ctx) await ctx.db.close();
+  });
+  return app;
+}

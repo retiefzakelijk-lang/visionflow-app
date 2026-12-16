@@ -1,0 +1,62 @@
+import { DEFAULT_FEE_SETTINGS, validateFeeSettings, type FeeSettings } from '@cm/shared';
+import type { Sql } from '../db';
+
+export interface ReviewWorkflowSettings {
+  businessReviewWindowHours: number;
+  reminderHours: number[];
+  autoApproveEnabled: false;
+  platformPreReviewRequired: boolean;
+  offerExpiryHours: number;
+}
+
+export interface BrandSettings { name: string; supportEmail: string; primaryColor: string; accentColor: string }
+export interface LegalSettings { termsUrl: string; privacyUrl: string; refundPolicyUrl: string; disclosureGuidance: string }
+export interface ComplianceSettings {
+  requirePermitForActivation: boolean;
+  showPermitStatusPublicly: boolean;
+  requireBusinessReviewBeforeOffers: boolean;
+}
+
+const DEFAULTS = {
+  fees: DEFAULT_FEE_SETTINGS,
+  review_workflow: {
+    businessReviewWindowHours: 72,
+    reminderHours: [24, 48],
+    autoApproveEnabled: false,
+    platformPreReviewRequired: false,
+    offerExpiryHours: 72,
+  } as ReviewWorkflowSettings,
+  brand: { name: 'Creator Marketplace', supportEmail: 'support@example.com', primaryColor: '#102B46', accentColor: '#FF6B52' } as BrandSettings,
+  legal: {
+    termsUrl: 'https://example.com/terms',
+    privacyUrl: 'https://example.com/privacy',
+    refundPolicyUrl: 'https://example.com/refunds',
+    disclosureGuidance: '',
+  } as LegalSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false } as ComplianceSettings,
+};
+type Key = keyof typeof DEFAULTS;
+
+export async function getSetting<K extends Key>(sql: Sql, key: K): Promise<(typeof DEFAULTS)[K]> {
+  const row = await sql.maybe<{ value: unknown }>(`SELECT value FROM platform_settings WHERE key=$1`, [key]);
+  return { ...DEFAULTS[key], ...((row?.value as object) ?? {}) } as (typeof DEFAULTS)[K];
+}
+
+export async function getFeeSettings(sql: Sql): Promise<FeeSettings> {
+  const s = await getSetting(sql, 'fees');
+  validateFeeSettings(s);
+  return s;
+}
+
+export async function setSetting(sql: Sql, key: Key, value: unknown, userId: string) {
+  await sql.exec(
+    `INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES ($1,$2,$3,now())
+     ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`,
+    [key, JSON.stringify(value), userId],
+  );
+}
+
+export async function getFeatureFlags(sql: Sql): Promise<Record<string, boolean>> {
+  const rows = await sql.many<{ key: string; enabled: boolean }>(`SELECT key, enabled FROM feature_flags`);
+  return Object.fromEntries(rows.map((r) => [r.key, r.enabled]));
+}
