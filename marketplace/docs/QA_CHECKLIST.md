@@ -1,0 +1,110 @@
+# QA checklist
+
+Run before every release candidate. Automated items point at the test that covers them, and
+manual items need a person to check them on a device.
+
+```
+pnpm lint && pnpm typecheck && pnpm test      # from marketplace/
+```
+
+## 1. Automated coverage of spec §27
+
+| Scenario | Test |
+| --- | --- |
+| **Offers** | |
+| Business sends offer; creator accepts current version | `api/test/e2e-flow.test.ts` |
+| Counter makes the old version unacceptable | `api/test/deals.test.ts` › only the counterparty can accept |
+| Expired offer cannot be accepted | `deals.test.ts` › expired offers |
+| User cannot accept own offer | `deals.test.ts` › only the counterparty can accept |
+| Agreed terms immutable | `deals.test.ts` › agreed terms are immutable |
+| **Pricing** | |
+| Fee per mode, rounding, tax line only when configured | `shared/test/fees.test.ts` |
+| Promotion per side and expiry | `deals.test.ts` › promotions |
+| Client cannot tamper with total | `payments.test.ts` › rejects a client total… |
+| **Payments** | |
+| Duplicate checkout is idempotent | `payments.test.ts` |
+| Failed payment does not fund deal | `payments.test.ts` |
+| Client redirect alone does not confirm | `payments.test.ts` |
+| Valid webhook confirms; duplicate processed once | `payments.test.ts` |
+| Invalid, missing or stale signature rejected | `payments.test.ts` |
+| Amount mismatch rejected | `payments.test.ts` |
+| Refund writes ledger without deleting payment | `payments.test.ts` |
+| Payout failure visible and retryable | `payments.test.ts` |
+| Ledger and audit append-only | `payments.test.ts` |
+| **Content** | |
+| No submission before funding | `deals.test.ts` |
+| File type and size validation (magic bytes) | `deals.test.ts` |
+| New submission creates a new version; revision limit | `deals.test.ts` |
+| Cannot approve content from another deal | `deals.test.ts` |
+| Posted versus UGC-only requirements | `deals.test.ts`, `e2e-flow.test.ts` |
+| **Permissions** | |
+| Business cannot see another business's deal | `deals.test.ts` |
+| Creator cannot read another creator's private documents | `deals.test.ts` |
+| Support cannot refund | `deals.test.ts` |
+| Non-staff blocked from admin; admin without MFA blocked | `deals.test.ts`, `auth.test.ts` |
+| Suspended user cannot create offers | `deals.test.ts` |
+| Staff actions audited | `deals.test.ts` |
+| **Disputes** | |
+| Dispute freezes payout; both parties notified; resolution logged | `deals.test.ts` |
+| No automated resolution | By design: resolution is only via `POST /v1/admin/disputes/:id/resolve` (staff with `disputes.manage`) |
+| **Auth** | |
+| OTP attempt limit, login lockout, refresh rotation and reuse detection, reset revokes sessions | `auth.test.ts` |
+
+## 2. Manual: the demo flow (spec §29)
+
+Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the mobile app.
+
+- [ ] 1. Business registers, verifies email (code in `outbound_messages`), completes profile.
+- [ ] 2. Creator registers, adds social account, 3 portfolio items, a package, submits.
+- [ ] 3. Admin signs in with TOTP and approves the creator. The creator sees "Active".
+- [ ] 4. The business finds the creator through filters. Metrics show "Creator provided" and no
+      verified badge.
+- [ ] 5. Business sends an offer from a package. The quote preview shows the fee line.
+- [ ] 6. The creator sees their net payout and counters. The business sees the new version.
+- [ ] 7. The business accepts. Both sides see identical agreed terms.
+- [ ] 8. Checkout shows the "Sandbox" label and the breakdown. The hosted sandbox page opens.
+- [ ] 9. Before paying, return to the app: it shows "Confirming…", **not** paid. Pay on the
+      sandbox page: the deal becomes funded only after the webhook.
+- [ ] 10. The creator starts work and uploads a video.
+- [ ] 11. The business requests changes using checklist items. The creator resubmits (v2). The
+      business approves.
+- [ ] 12. The creator submits the live post URL with a screenshot, and the business confirms
+      it. For a UGC-only deal, check that no post step appears.
+- [ ] 13. Admin opens the deal: timeline, payment, ledger and audit entries are present.
+- [ ] 14. Admin starts the payout (typed reason and confirmation) and settles it in the sandbox.
+- [ ] 15. Both sides see "Completed", the history and the earnings. Rating works.
+
+## 3. Manual: failure paths
+
+- [ ] Sandbox "Fail" and "Cancel" leave the deal awaiting payment, and a retry works.
+- [ ] With `PAYMENT_PROVIDER=none`, checkout shows "temporarily unavailable" and nothing is
+      marked paid.
+- [ ] Opening a dispute freezes payout. The admin resolves it with a target status, and both
+      sides are notified.
+- [ ] A suspended user is blocked with a clear message.
+- [ ] Losing the network mid-upload shows a retry. Expired signed URLs are refreshed.
+- [ ] After 15 minutes idle, the session refreshes silently. Reusing a refresh token signs out.
+
+## 4. Manual: app quality bar (spec §28)
+
+- [ ] Every screen has loading, empty and error states with clear next steps.
+- [ ] Touch targets are at least 44 pt. Dynamic Type at the largest size does not clip key
+      actions.
+- [ ] VoiceOver and TalkBack labels exist on icons, chips and inputs.
+- [ ] Colour contrast is AA. Status is never conveyed by colour alone.
+- [ ] Sample records show "Sample". No emoji icons. No placeholder lorem ipsum.
+- [ ] Amounts always show "AED" with two decimals, and match the server.
+- [ ] Layout uses logical start/end. Check a mirrored layout with RTL forced on.
+- [ ] Cold start under 3 seconds on a mid-range Android device. Lists scroll smoothly with 100
+      items.
+
+## 5. Security spot checks
+
+- [ ] No secrets in `apps/mobile` or the admin client bundle
+      (`grep -r "SECRET\|sk_" apps/*/dist .next`).
+- [ ] The API refuses to boot with `NODE_ENV=production` and `PAYMENT_PROVIDER=mock`, or with
+      `ADMIN_MFA_REQUIRED=false`.
+- [ ] The seed refuses `NODE_ENV=production`.
+- [ ] Private uploads return 404 for other users. Signed URLs expire.
+- [ ] Admin cookies are httpOnly, Secure and SameSite=strict.
+- [ ] Rate limits trigger on repeated sign-in attempts.

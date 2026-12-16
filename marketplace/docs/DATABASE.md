@@ -1,0 +1,105 @@
+# Database
+
+PostgreSQL 16. Migrations are plain SQL in `db/migrations`, applied in filename order by
+`apps/api/src/scripts/migrate.ts`. They are forward-only and tracked in `schema_migrations`.
+`--reset` drops the schema and is refused when `NODE_ENV=production`.
+
+```
+pnpm db:migrate              # apply pending migrations
+pnpm --filter @cm/api db:reset   # local only: drop, migrate, seed demo data
+```
+
+| File | Contents |
+| --- | --- |
+| `0001_init.sql` | Full schema, constraints, triggers, indexes |
+| `0002_reference_data.sql` | Categories, cities, platform settings (fees, review workflow, brand, legal, compliance), feature flags, notification templates, help articles |
+| `0003_sandbox_provider.sql` | `sandbox_provider_objects`: state for the sandbox payment provider |
+
+## Conventions
+
+- Primary keys are `uuid` (`gen_random_uuid()`). Times are `timestamptz`.
+- **Money is `bigint` minor units (fils)** with currency `AED`. There are no floats anywhere.
+  Postgres `int8` is parsed into JS `number` (safe up to 2^53, far beyond any deal size).
+- Status columns use `CHECK` constraints that mirror `packages/shared/src/constants.ts` and the
+  deal state machine.
+- `updated_at` is maintained by `set_updated_at()` triggers.
+- `is_demo` on users, business and creator profiles, campaigns and deals marks seeded sample data.
+  Clients label it.
+
+## Tables by domain
+
+**Identity:** `users`, `refresh_tokens` (hashed, family id), `verification_codes` (hashed),
+`outbound_messages` (log email/SMS driver).
+
+**Reference:** `categories`, `cities`, `platform_settings` (jsonb by key), `feature_flags`,
+`notification_templates`, `help_articles`.
+
+**Profiles:**
+- `business_profiles`, `business_members`.
+- `creator_profiles`. The denormalised `search_*` columns are recomputed server-side.
+- `creator_category_links`, `social_accounts`, `social_metrics_snapshots` (with a source:
+  `creator_submitted`, `admin_verified` or `platform_api`).
+- `creator_portfolio_items`, `creator_packages`, `package_addons`.
+- `permit_submissions`, `verification_documents`, `saved_creators`, `uploads`.
+
+**Campaigns:** `campaigns`, `campaign_deliverables`, `campaign_applications` (behind the
+`campaign_briefs` flag).
+
+**Deals:**
+- `deals`: reference `CM-1001…` and status; the `agreed_*` terms are frozen at acceptance;
+  `draft_terms`.
+- `offers`, `offer_versions` (immutable terms; one `active` version per deal).
+- `deal_deliverables`, `deal_requirements`, `deal_activity_events` (history).
+- `deal_content_submissions` (immutable versions), `deal_content_files`, `deal_reviews`.
+- `deal_post_links`, `deal_metrics_snapshots`, `deal_ratings`.
+
+**Messaging and safety:** `conversations`, `messages`, `conversation_reads`, `reports`,
+`user_blocks`.
+
+**Money:**
+- `payment_customers`, `connected_accounts`.
+- `fee_calculations` (a snapshot of the quote and settings for each checkout).
+- `payments` (unique idempotency key; one success per deal), `payment_attempts`.
+- `provider_events` (unique `(provider, event_id)`), `refunds`, `payouts` (one active per deal).
+- `ledger_entries` (append-only).
+- `promotion_campaigns`, `promotion_enrolments`, `promotion_redemptions`.
+
+**Disputes and support:** `disputes` (one open per deal), `dispute_evidence`, `support_tickets`
+(`T-…`), `support_messages`, `admin_notes`.
+
+**Audit and telemetry:**
+- `audit_logs` (append-only).
+- `notifications`, `notification_preferences`, `push_tokens`.
+- `product_events`: analytics, with the user id stored only as a keyed hash.
+
+## Integrity guarantees enforced in the database
+
+| Guarantee | Mechanism |
+| --- | --- |
+| Agreed terms never change after acceptance | `deals_protect_terms` trigger |
+| Offer versions are immutable and never deleted | `offer_versions_immutable`, `offer_versions_no_delete` |
+| Only one active offer version per deal | `offer_versions_one_active` partial unique index |
+| Content submissions are immutable versions | `submissions_immutable`, `submissions_no_delete` |
+| Deal history is never deleted | `deal_activity_no_delete` |
+| Payment amount is immutable; payments, refunds, payouts, attempts, provider events and fee calculations are never deleted | `payments_amount_immutable`, `*_no_delete` triggers |
+| One successful payment per deal | `payments_one_success` partial unique index |
+| One active payout per deal | `payouts_one_active` partial unique index |
+| One open dispute per deal | `disputes_one_open` partial unique index |
+| Webhook events processed once | unique `(provider, event_id)` on `provider_events` |
+| Ledger and audit log are append-only | `ledger_no_update`/`ledger_no_delete`, `audit_logs_no_update`/`audit_logs_no_delete` |
+
+The integration tests check several of these directly by attempting the forbidden write
+(`apps/api/test/payments.test.ts`, `deals.test.ts`).
+
+## Test database
+
+Tests use `TEST_DATABASE_URL` (default `postgres://cm:cm@localhost:5432/creator_marketplace_test`).
+Each test file resets and migrates it once, and files run serially.
+
+## Local setup
+
+```
+createuser -s cm && psql -c "ALTER USER cm PASSWORD 'cm'"
+createdb -O cm creator_marketplace
+createdb -O cm creator_marketplace_test
+```

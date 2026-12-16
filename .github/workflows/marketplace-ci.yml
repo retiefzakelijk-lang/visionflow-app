@@ -1,0 +1,44 @@
+name: marketplace-ci
+
+on:
+  push:
+    paths: ['marketplace/**', '.github/workflows/marketplace-ci.yml']
+  pull_request:
+    paths: ['marketplace/**', '.github/workflows/marketplace-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: marketplace
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cm
+          POSTGRES_PASSWORD: cm
+          POSTGRES_DB: creator_marketplace_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U cm"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://cm:cm@localhost:5432/creator_marketplace_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: marketplace/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: marketplace/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test

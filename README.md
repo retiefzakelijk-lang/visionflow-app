@@ -105,3 +105,11 @@ be bypassed. Before charging customers, add:
 
 Once you've got a Stripe account and an auth provider, this is a focused next
 build — the generation engine is already done.
+
+---
+
+## Also in this repository
+
+`marketplace/` contains **Creator Marketplace**, a separate UAE-first influencer-to-business
+marketplace (pnpm monorepo: Expo app, Next.js admin, Fastify + Postgres API). It is independent
+of VisionFlow. See [marketplace/README.md](marketplace/README.md).
