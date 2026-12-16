@@ -66,10 +66,14 @@ cover the complete demo flow plus every scenario in spec §27. See
 
 | Area | State |
 | --- | --- |
-| Domain core, API, database | Implemented and tested |
+| Domain core, API, database | Implemented; 34 unit + 44 integration tests (real Postgres) |
+| Admin console | Implemented; typecheck, lint, production build and a browser walk-through pass. See `apps/admin/README.md` |
+| Mobile app | Implemented on Expo SDK 54; typecheck, lint, 26 unit tests and web export pass. Driven end to end on web; not yet run on a device or simulator. See `apps/mobile/README.md` |
 | Payments | Sandbox provider only (`PAYMENT_PROVIDER=mock`); live adapter not written |
 | Payouts | Sandbox onboarding and settlement; real KYC/payouts need the provider |
 | Email/SMS/push | `log` drivers (stored in `outbound_messages`); production providers needed |
 | File storage | Local disk with signed URLs; object storage and malware scanning needed (`scan_status = unavailable`) |
 | Social metrics | Creator-submitted, with optional staff review; no platform API integrations |
 | Arabic UI | Layout is RTL-ready; translations not written (`arabic_ui` flag off) |
+| Not built yet | Push notifications, notification preferences, account deletion, creator permit form (mobile); campaign/analytics admin screens, metric verification UI |
+| Upgrades | Pinned to Expo SDK 54 and Next.js 15; newer majors (Expo 58, Next 16) exist and need a planned upgrade |

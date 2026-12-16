@@ -171,7 +171,7 @@ export async function dealRoutes(app: FastifyInstance) {
     return checkoutQuote(ctx, user, id);
   });
 
-  app.post('/deals/:id/checkout', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/deals/:id/checkout', { config: { rateLimit: { max: 20 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req) => {
     const user = requireRole(req, 'business');
     const { id } = idParam.parse(req.params);
     const input = parse(checkoutSessionSchema, req.body);

@@ -32,7 +32,7 @@ export async function messageRoutes(app: FastifyInstance) {
       `SELECT c.id, c.deal_id,
               ${isBiz ? 'cp.id' : 'b.id'} AS cp_id, ${isBiz ? 'cp.display_name' : 'b.business_name'} AS cp_name, ${isBiz ? 'cp.avatar_upload_id' : 'b.logo_upload_id'} AS cp_avatar,
               lm.body AS last_body, lm.created_at AS last_at,
-              (SELECT count(*)::int FROM messages m WHERE m.conversation_id=c.id AND m.created_at > COALESCE(r.last_read_at, 'epoch') AND COALESCE(m.sender_user_id::text,'') <> $2) AS unread
+              (SELECT count(*)::int FROM messages m WHERE m.conversation_id=c.id AND m.created_at > COALESCE(r.last_read_at, 'epoch') AND COALESCE(m.sender_user_id::text,'') <> $2::text) AS unread
          FROM conversations c
          JOIN business_profiles b ON b.id=c.business_id
          JOIN creator_profiles cp ON cp.id=c.creator_id
@@ -87,7 +87,7 @@ export async function messageRoutes(app: FastifyInstance) {
     return { items, hasMore: rows.length > q.limit };
   });
 
-  app.post('/conversations/:id/messages', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/conversations/:id/messages', { config: { rateLimit: { max: 60 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const input = parse(sendMessageSchema, req.body);
@@ -133,7 +133,7 @@ export async function messageRoutes(app: FastifyInstance) {
     return reply.status(204).send();
   });
 
-  app.post('/reports', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/reports', { config: { rateLimit: { max: 10 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireUser(req);
     const input = parse(reportSchema, req.body);
     await ctx.db.sql.exec(`INSERT INTO reports (reporter_user_id, target_type, target_id, reason) VALUES ($1,$2,$3,$4)`, [user.id, input.targetType, input.targetId, input.reason]);

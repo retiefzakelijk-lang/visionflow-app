@@ -14,7 +14,7 @@ export async function uploadRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
 
   /** Step 1: request an upload slot. Returns a short-lived signed PUT URL. */
-  app.post('/uploads', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/uploads', { config: { rateLimit: { max: 60 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireUser(req);
     const input = parse(createUploadSchema, req.body);
     validateUploadRequest(input.purpose, input.mimeType, input.sizeBytes);
@@ -94,6 +94,9 @@ export async function uploadRoutes(app: FastifyInstance) {
       const up = await ctx.db.sql.maybe<{ storage_key: string; mime_type: string; status: string; file_name: string }>(`SELECT * FROM uploads WHERE id=$1`, [id]);
       if (!up || up.status !== 'uploaded') throw notFound('File');
       reply.header('content-type', up.mime_type);
+      // Signed URLs are capability links meant to be embedded by the apps on other origins.
+      reply.header('cross-origin-resource-policy', 'cross-origin');
+      reply.header('x-content-type-options', 'nosniff');
       reply.header('cache-control', 'private, max-age=300');
       reply.header('content-disposition', `inline; filename="${up.file_name.replace(/[^\w.\- ]/g, '_')}"`);
       reply.header('x-content-type-options', 'nosniff');

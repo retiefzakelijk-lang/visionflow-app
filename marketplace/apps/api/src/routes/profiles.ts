@@ -50,7 +50,7 @@ export async function profileRoutes(app: FastifyInstance) {
         await sql.exec(
           `UPDATE business_profiles SET business_name=$2, business_type=$3, category_id=$4, description=$5, website_url=$6, instagram_handle=$7,
              tiktok_handle=$8, country_code=$9, emirate=$10, city=$11, area=$12, business_email=$13, business_phone=$14,
-             logo_upload_id=COALESCE($15, logo_upload_id), trade_licence_number=$16 WHERE owner_user_id=$1`,
+             logo_upload_id=COALESCE($15, logo_upload_id), trade_licence_number=COALESCE($16, trade_licence_number) WHERE owner_user_id=$1`,
           values,
         );
       } else {

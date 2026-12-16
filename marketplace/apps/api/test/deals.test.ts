@@ -265,3 +265,35 @@ describe('promotions', () => {
     expect(after.quote.businessFee).toBeGreaterThan(0);
   });
 });
+
+describe('messaging and media', () => {
+  it('lists conversations with unread counts for both parties', async () => {
+    const business = await createBusiness(app);
+    const creator = await createCreator(app, admin);
+    await sendOffer(app, business, creator.creatorId);
+    for (const u of [business, creator]) {
+      const r = await expectOk(call<{ items: unknown[]; totalUnread: number }>(app, 'GET', '/v1/conversations', u.token));
+      expect(r.items.length).toBeGreaterThan(0);
+      expect(typeof r.totalUnread).toBe('number');
+    }
+  });
+
+  it('signed media URLs can be embedded cross-origin', async () => {
+    const creator = await register(app, 'creator');
+    const up = await upload(app, creator.token, 'portfolio');
+    const meta = await expectOk(call<{ url: string }>(app, 'GET', `/v1/uploads/${up.uploadId}`, creator.token));
+    const u = new URL(meta.url);
+    const res = await app.inject({ method: 'GET', url: u.pathname + u.search });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+  });
+
+  it('editing a business profile without the trade licence keeps the stored value', async () => {
+    const business = await createBusiness(app);
+    const base = { businessName: 'Test Café', businessType: 'cafe_restaurant', categorySlug: 'food', emirate: 'Dubai', city: 'Dubai' };
+    await expectOk(call(app, 'PUT', '/v1/business/profile', business.token, { ...base, tradeLicenceNumber: 'DED-123456' }));
+    await expectOk(call(app, 'PUT', '/v1/business/profile', business.token, base));
+    const row = await app.ctx.db.sql.one<{ trade_licence_number: string | null }>(`SELECT trade_licence_number FROM business_profiles WHERE owner_user_id=$1`, [business.userId]);
+    expect(row.trade_licence_number).toBe('DED-123456');
+  });
+});

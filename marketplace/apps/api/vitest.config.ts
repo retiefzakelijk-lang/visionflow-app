@@ -17,6 +17,7 @@ export default defineConfig({
       PUBLIC_API_URL: 'http://localhost:4000',
       RATE_LIMIT_MAX: '100000',
       AUTH_RATE_LIMIT_MAX: '100000',
+      ROUTE_RATE_LIMIT_SCALE: '1000',
     },
   },
 });

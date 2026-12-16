@@ -26,6 +26,8 @@ const schema = z.object({
   PUSH_DRIVER: z.enum(['log', 'expo']).default('log'),
   ANALYTICS_HASH_SECRET: z.string().min(8).default('dev-analytics-secret'),
   RATE_LIMIT_MAX: z.coerce.number().default(300),
+  /** Multiplier for the fixed per-route limits (uploads, messages, checkout…). 1 in production. */
+  ROUTE_RATE_LIMIT_SCALE: z.coerce.number().min(1).default(1),
   /** Per-IP limit for sign-in, registration and code endpoints. */
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).optional(),
