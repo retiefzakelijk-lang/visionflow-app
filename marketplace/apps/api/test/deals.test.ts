@@ -213,6 +213,11 @@ describe('disputes', () => {
     expect(notes.map((n) => n.user_id)).toContain(creator.userId);
 
     const dispute = await app.ctx.db.sql.one<{ id: string }>(`SELECT id FROM disputes WHERE deal_id=$1`, [deal.id]);
+    const esc = await expectOk(call<{ deal: DealDetailDTO }>(app, 'POST', `/v1/admin/disputes/${dispute.id}/resolve`, admin.token, {
+      outcome: 'escalated', resolution: 'Needs a senior decision on the brief wording.', confirm: true,
+    }));
+    expect(esc.deal.status).toBe('disputed');
+    expect((await call<Err>(app, 'POST', `/v1/admin/deals/${deal.id}/payout`, admin.token, { reason: 'Payout during escalation', confirm: true })).body.error.code).toBe('PAYOUT_FROZEN');
     const resolved = await expectOk(call<{ deal: DealDetailDTO }>(app, 'POST', `/v1/admin/disputes/${dispute.id}/resolve`, admin.token, {
       outcome: 'revision_agreed', resolution: 'Creator will reshoot with the product in frame.', targetStatus: 'in_progress', confirm: true,
     }));

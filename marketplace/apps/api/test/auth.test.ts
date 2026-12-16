@@ -60,14 +60,20 @@ describe('authentication', () => {
     expect(afterTheft.status).toBe(401);
   });
 
-  it('a refreshed admin session is never upgraded to MFA', async () => {
+  it('refresh keeps an MFA session within the window, never creates or extends one', async () => {
+    const { totpAt } = await import('../src/auth/totp');
     const a = await createAdmin(app);
-    const login = await app.ctx.db.sql.one<{ n: number }>(`SELECT count(*)::int n FROM refresh_tokens WHERE user_id=$1`, [a.userId]);
-    expect(login.n).toBeGreaterThan(0);
-    const s = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/login', undefined, { email: a.email, password: 'admin-password-42', totp: (await import('../src/auth/totp')).totpAt(a.secret) }));
-    const r = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: s.refreshToken }));
-    const overview = await call<Err>(app, 'GET', '/v1/admin/overview', r.accessToken);
-    expect(overview.body.error.code).toBe('MFA_REQUIRED');
+    const s = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/login', undefined, { email: a.email, password: 'admin-password-42', totp: totpAt(a.secret) }));
+    const r1 = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: s.refreshToken }));
+    expect((await call(app, 'GET', '/v1/admin/overview', r1.accessToken)).status).toBe(200);
+
+    // Age the family's MFA verification past the window: the next refresh loses admin access.
+    await app.ctx.db.sql.exec(`UPDATE refresh_tokens SET mfa_verified_at = now() - interval '9 hours' WHERE user_id=$1`, [a.userId]);
+    const r2 = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: r1.refreshToken }));
+    const denied = await call<Err>(app, 'GET', '/v1/admin/overview', r2.accessToken);
+    expect(denied.body.error.code).toBe('MFA_REQUIRED');
+    const r3 = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: r2.refreshToken }));
+    expect((await call(app, 'GET', '/v1/admin/overview', r3.accessToken)).status).toBe(403);
   });
 
   it('password reset revokes existing sessions', async () => {

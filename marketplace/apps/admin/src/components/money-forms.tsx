@@ -167,13 +167,14 @@ export function DisputeResolveForm({ disputeId, dealReference, statusBefore, pay
   const isRefund = outcome === 'full_refund' || outcome === 'partial_refund';
   const refundAmount = outcome === 'full_refund' ? (payment?.amount ?? 0) : outcome === 'partial_refund' ? parseMajorToMinor(amountText) : null;
   const amountError = outcome === 'partial_refund' && amountText && (!refundAmount || refundAmount <= 0) ? 'Enter an amount like 150 or 150.50' : refundAmount && refundAmount > refundable ? 'More than the refundable balance' : undefined;
-  const targetRequired = outcome !== '' && outcome !== 'full_refund';
+  const targetRequired = outcome !== '' && outcome !== 'full_refund' && outcome !== 'escalated';
   const gate = !can('disputes.manage') ? 'Requires the "disputes.manage" permission' : undefined;
   const refundGate = isRefund && !can('finance.refund') ? 'Refund outcomes require the "finance.refund" permission' : isRefund && !paymentRefundable ? 'There is no confirmed payment left to refund' : undefined;
   const valid = outcome !== '' && resolution.trim().length >= 10 && (!targetRequired || target !== '') && !refundGate && (outcome !== 'partial_refund' || (!!refundAmount && !amountError));
 
   const consequence = useMemo(() => {
     if (!outcome) return 'Choose an outcome to see what will happen.';
+    if (outcome === 'escalated') return 'The dispute stays open and under review, and the payout stays frozen. Your note is recorded in the audit log.';
     const parts: string[] = [];
     if (isRefund && refundAmount) parts.push(`${money(refundAmount)} is refunded to the business through the payment provider. This cannot be undone.`);
     if (target) parts.push(`The deal moves to "${DEAL_STATUS_LABELS[target as DealStatus]}".`);
@@ -190,7 +191,7 @@ export function DisputeResolveForm({ disputeId, dealReference, statusBefore, pay
     setError(null);
     setFields({});
     const body: Record<string, unknown> = { outcome, resolution: resolution.trim(), confirm: true };
-    if (target) body.targetStatus = target;
+    if (target && outcome !== 'escalated') body.targetStatus = target;
     if (outcome === 'partial_refund' && refundAmount) body.refundAmount = refundAmount;
     const r = await callApi('POST', `/v1/admin/disputes/${disputeId}/resolve`, body);
     setPending(false);

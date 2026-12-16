@@ -26,12 +26,18 @@ const OTP_MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_SECONDS = 60;
 const LOCKOUT_THRESHOLD = 8;
 
-async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfa: boolean, familyId: string = randomUUID(), ua?: string): Promise<AuthSession> {
+/**
+ * `mfaVerifiedAt` is the time this session family last passed TOTP (null if never). The access
+ * token carries mfa=true only while that is within ADMIN_MFA_SESSION_HOURS; a refresh copies the
+ * original time forward, so it can keep but never create or extend an MFA session.
+ */
+async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfaVerifiedAt: Date | null, familyId: string = randomUUID(), ua?: string): Promise<AuthSession> {
+  const mfa = !!mfaVerifiedAt && Date.now() - mfaVerifiedAt.getTime() < ctx.cfg.ADMIN_MFA_SESSION_HOURS * 3600_000;
   const { token, expiresAt } = await ctx.tokens.signAccess({ sub: userId, role, mfa });
   const refresh = newOpaqueToken();
   await sql.exec(
-    `INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, user_agent) VALUES ($1,$2,$3,$4,$5)`,
-    [userId, sha256(refresh), familyId, new Date(Date.now() + ctx.cfg.REFRESH_TOKEN_TTL_DAYS * 86400_000), ua ?? null],
+    `INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, user_agent, mfa_verified_at) VALUES ($1,$2,$3,$4,$5,$6)`,
+    [userId, sha256(refresh), familyId, new Date(Date.now() + ctx.cfg.REFRESH_TOKEN_TTL_DAYS * 86400_000), ua ?? null, mfa ? mfaVerifiedAt : null],
   );
   return { accessToken: token, refreshToken: refresh, accessTokenExpiresAt: expiresAt.toISOString(), user: await meDTO(ctx, userId, sql) };
 }
@@ -100,7 +106,7 @@ export async function authRoutes(app: FastifyInstance) {
       await audit(sql, { id: user.id, role: input.role, ip: req.ip }, 'user.registered', 'user', user.id);
       await track(sql, ctx.cfg.ANALYTICS_HASH_SECRET, 'signup_completed', user.id, { role: input.role });
       await sendCode(ctx, sql, user.id, input.email, 'verify_email');
-      return issueSession(ctx, sql, user.id, input.role, false, undefined, req.headers['user-agent']);
+      return issueSession(ctx, sql, user.id, input.role, null, undefined, req.headers['user-agent']);
     });
     return reply.status(201).send(session);
   });
@@ -140,7 +146,7 @@ export async function authRoutes(app: FastifyInstance) {
       }
       await sql.exec(`UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1`, [user.id]);
       if (staff) await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.login', 'user', user.id, { mfa });
-      return issueSession(ctx, sql, user.id, user.role, mfa, undefined, req.headers['user-agent']);
+      return issueSession(ctx, sql, user.id, user.role, mfa ? new Date() : null, undefined, req.headers['user-agent']);
     });
     if (!result) throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct');
     return result;
@@ -150,7 +156,7 @@ export async function authRoutes(app: FastifyInstance) {
     const { refreshToken } = parse(refreshSchema, req.body);
     const expired = () => unauthorized('Your session has expired. Please sign in again.');
     const result = await ctx.db.tx(async (sql) => {
-      const row = await sql.maybe<{ id: string; user_id: string; family_id: string; expires_at: Date; revoked_at: Date | null }>(
+      const row = await sql.maybe<{ id: string; user_id: string; family_id: string; expires_at: Date; revoked_at: Date | null; mfa_verified_at: Date | null }>(
         `SELECT * FROM refresh_tokens WHERE token_hash=$1 FOR UPDATE`,
         [sha256(refreshToken)],
       );
@@ -164,8 +170,8 @@ export async function authRoutes(app: FastifyInstance) {
       if (row.expires_at.getTime() < Date.now()) throw unauthorized('Your session has expired. Please sign in again.');
       const user = await sql.one<{ role: string; status: string }>(`SELECT role, status FROM users WHERE id=$1`, [row.user_id]);
       if (user.status === 'suspended' || user.status === 'deleted') throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.');
-      // Refresh never upgrades to an MFA session; staff must sign in with TOTP again.
-      const session = await issueSession(ctx, sql, row.user_id, user.role, false, row.family_id, req.headers['user-agent']);
+      // Refresh never upgrades to an MFA session: it only carries forward the original TOTP time.
+      const session = await issueSession(ctx, sql, row.user_id, user.role, row.mfa_verified_at, row.family_id, req.headers['user-agent']);
       await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE id=$1`, [row.id]);
       return session;
     });
@@ -248,7 +254,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!verifyTotp(row.mfa_secret, code)) throw new AppError(400, 'MFA_CODE_INVALID', 'That authenticator code is not correct');
       await sql.exec(`UPDATE users SET mfa_enabled_at=now() WHERE id=$1`, [user.id]);
       await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.mfa_enabled', 'user', user.id);
-      return issueSession(ctx, sql, user.id, user.role, true, undefined, req.headers['user-agent']);
+      return issueSession(ctx, sql, user.id, user.role, new Date(), undefined, req.headers['user-agent']);
     });
   });
 

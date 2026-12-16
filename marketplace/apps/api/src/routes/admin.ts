@@ -36,7 +36,7 @@ import { badRequest, conflict, notFound } from '../lib/errors';
 import { iso, maskReference } from '../lib/format';
 import { buildDealDetail, dealParties, lockDeal, logActivity, summaryRows, toSummary, transitionDeal } from '../services/deals';
 import { notify } from '../services/notifications';
-import { initiatePayout, paymentMode, reconcilePayment, refundPayment } from '../services/payments';
+import { initiatePayout, paymentMode, reconcilePayment, refundPayment, toPaymentDTO, type PaymentRow } from '../services/payments';
 import { creatorProfile, businessProfileDTO, refreshCreatorSearch } from '../services/profiles';
 import { enrolIfEligible } from '../services/promotions';
 import { getFeatureFlags, getSetting, setSetting } from '../services/settings';
@@ -472,15 +472,16 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/admin/payments/:id', async (req) => {
     requireStaff(req, 'finance.view');
     const { id } = idParam.parse(req.params);
-    const p = await sql.maybe<{ id: string; deal_id: string; provider_reference: string | null }>(`SELECT * FROM payments WHERE id=$1`, [id]);
+    const p = await sql.maybe<PaymentRow>(`SELECT * FROM payments WHERE id=$1`, [id]);
     if (!p) throw notFound('Payment');
+    const refunded = await sql.one<{ total: number }>(`SELECT COALESCE(sum(amount),0)::bigint AS total FROM refunds WHERE payment_id=$1 AND status='succeeded'`, [id]);
     const [attempts, events, refunds, fee] = await Promise.all([
       sql.many(`SELECT status, provider_status, source, detail, created_at FROM payment_attempts WHERE payment_id=$1 ORDER BY created_at`, [id]),
       sql.many(`SELECT event_id, type, status, signature_valid, error, attempts, received_at, processed_at FROM provider_events WHERE payload->'data'->'object'->>'reference' = $1 ORDER BY received_at`, [p.provider_reference]),
       sql.many(`SELECT id, amount, reason, status, created_at FROM refunds WHERE payment_id=$1 ORDER BY created_at`, [id]),
       sql.one(`SELECT fc.quote FROM fee_calculations fc JOIN payments p ON p.fee_calculation_id=fc.id WHERE p.id=$1`, [id]),
     ]);
-    return { id, dealId: p.deal_id, attempts, events, refunds, quote: (fee as { quote: unknown }).quote };
+    return { id, dealId: p.deal_id, payment: toPaymentDTO(p, refunded.total), attempts, events, refunds, quote: (fee as { quote: unknown }).quote };
   });
 
   app.post('/admin/payments/:id/refund', async (req) => {
@@ -573,6 +574,15 @@ export async function adminRoutes(app: FastifyInstance) {
     const dispute = await sql.maybe<{ deal_id: string; status: string }>(`SELECT deal_id, status FROM disputes WHERE id=$1`, [id]);
     if (!dispute) throw notFound('Dispute');
     if (dispute.status === 'resolved') throw conflict('ALREADY_RESOLVED', 'This dispute is already resolved');
+
+    // Escalation keeps the dispute open (and the payout frozen) for a senior decision.
+    if (input.outcome === 'escalated') {
+      await ctx.db.tx(async (tx) => {
+        await tx.exec(`UPDATE disputes SET status='under_review', admin_owner_id=COALESCE(admin_owner_id,$2) WHERE id=$1`, [id, staff.id]);
+        await audit(tx, act(req, staff), 'dispute.escalated', 'dispute', id, { note: input.resolution });
+      });
+      return { ok: true, deal: await buildDealDetail(ctx, sql, dispute.deal_id, staff) };
+    }
 
     let refundId: string | null = null;
     if (input.outcome === 'full_refund' || input.outcome === 'partial_refund') {
@@ -711,7 +721,7 @@ export async function adminRoutes(app: FastifyInstance) {
       return input;
     });
   simpleSetting('brand', z.object({ name: z.string().min(2).max(60), supportEmail: z.string().email(), primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/), accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/) }));
-  simpleSetting('legal', z.object({ termsUrl: z.string().url(), privacyUrl: z.string().url(), refundPolicyUrl: z.string().url(), disclosureGuidance: z.string().max(2000) }));
+  simpleSetting('legal', z.object({ termsUrl: z.string().url(), privacyUrl: z.string().url(), refundPolicyUrl: z.string().url(), disclosureGuidance: z.string().max(2000), permitRequirement: z.string().max(200) }));
   simpleSetting('compliance', z.object({ requirePermitForActivation: z.boolean(), showPermitStatusPublicly: z.boolean(), requireBusinessReviewBeforeOffers: z.boolean() }));
 
   app.put('/admin/feature-flags/:key', async (req) => {

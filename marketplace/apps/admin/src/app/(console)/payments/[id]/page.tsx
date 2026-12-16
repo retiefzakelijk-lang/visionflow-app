@@ -22,10 +22,9 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
     );
   }
   const p = res.data;
-  // The payment detail endpoint has no amount/status; the deal carries the current payment row.
   const dealRes = await apiGet<AdminDealResponse>(`/v1/admin/deals/${p.dealId}`);
   const deal = dealRes.ok ? dealRes.data.deal : null;
-  const payment = deal?.payment && deal.payment.id === p.id ? deal.payment : null;
+  const payment = p.payment;
 
   return (
     <>

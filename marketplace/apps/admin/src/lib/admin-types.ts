@@ -3,6 +3,7 @@
  * apps/api/src/routes/admin.ts). Kept narrow: only the fields the console reads.
  */
 import type {
+  PaymentDTO,
   BusinessProfileDTO,
   DealDetailDTO,
   DealStatus,
@@ -71,6 +72,7 @@ export interface ContentRow {
 export interface PaymentDetailResponse {
   id: string;
   dealId: string;
+  payment: PaymentDTO;
   attempts: { status: PaymentStatus; provider_status: string | null; source: string; detail: Record<string, unknown>; created_at: string }[];
   events: { event_id: string; type: string; status: string; signature_valid: boolean; error: string | null; attempts: number; received_at: string; processed_at: string | null }[];
   refunds: { id: string; amount: number | string; reason: string; status: string; created_at: string }[];

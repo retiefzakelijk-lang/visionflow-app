@@ -35,9 +35,10 @@ See `.env.example`.
   `/api/proxy/v1/admin/...` (`src/app/api/proxy/[...path]/route.ts`), which attaches the token,
   only forwards `/v1/admin/*` and `/v1/me`, and rejects cross-origin state-changing requests.
 - `src/middleware.ts` guards every console route and refreshes an expiring access token via
-  `POST /v1/auth/refresh` (rotation is de-duplicated per refresh token). The API never issues an
-  MFA session on refresh, so for staff a refreshed session gets `403 MFA_REQUIRED` and the user is
-  sent back to sign-in. In practice a console session lasts one access-token lifetime (15 min).
+  `POST /v1/auth/refresh` (rotation is de-duplicated per refresh token). A refresh carries
+  forward the time of the original TOTP sign-in, so staff stay signed in for
+  `ADMIN_MFA_SESSION_HOURS` (default 8). After that the API answers `403 MFA_REQUIRED` and the
+  console sends the user back to sign-in. A refresh can never create or extend an MFA session.
 - Sign-out (`POST /api/auth/logout`) revokes the refresh token at the API and clears cookies.
 - Permissions: navigation and actions are hidden or disabled with `hasPermission` from
   `@cm/shared`; the API remains the real gate and `403 PERMISSION_DENIED` is shown in place.

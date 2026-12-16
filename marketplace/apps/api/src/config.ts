@@ -8,6 +8,8 @@ const schema = z.object({
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8081,http://localhost:19006'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  /** How long a TOTP sign-in keeps admin access across token refreshes. */
+  ADMIN_MFA_SESSION_HOURS: z.coerce.number().min(1).max(24).default(8),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(30),
   ADMIN_MFA_REQUIRED: z

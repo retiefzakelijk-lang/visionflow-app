@@ -46,6 +46,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                   <th scope="col">Reference</th>
                   <th scope="col">Status</th>
                   <th scope="col">Next step</th>
+                  <th scope="col">Business</th>
                   <th scope="col">Creator</th>
                   <th scope="col">Deliverable</th>
                   <th scope="col" className="num">Price</th>
@@ -68,6 +69,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                       <DealStatusChip status={d.status} />
                     </td>
                     <td className="text-muted">{d.nextStep}</td>
+                    <td>{d.business?.name ?? '—'}</td>
                     <td>
                       <div className="flex items-center gap-2">
                         <Avatar name={d.counterpart.name} url={d.counterpart.avatarUrl} initials={d.counterpart.initials} size={24} />

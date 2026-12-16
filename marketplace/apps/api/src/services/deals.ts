@@ -236,6 +236,9 @@ export async function toSummary(
     updatedAt: iso(row.updated_at)!,
     pendingOnRole: pending,
     isDemo: row.is_demo,
+    ...(viewer === 'admin'
+      ? { business: { id: row.business_id, name: row.business_name, avatarUrl: fileUrl(ctx, row.business_logo), initials: initials(row.business_name), verified: row.business_verified } }
+      : {}),
   };
 }
 

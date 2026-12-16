@@ -233,6 +233,8 @@ export interface DealSummaryDTO {
   updatedAt: string;
   pendingOnRole: 'business' | 'creator' | null;
   isDemo: boolean;
+  /** Admin views only: the business side (counterpart is the creator). */
+  business?: Counterpart;
 }
 
 export interface ContentSubmissionDTO {
