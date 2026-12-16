@@ -174,11 +174,12 @@ export async function createCheckoutSession(
   let payment = prepared.payment;
   if (!payment.checkout_url) {
     try {
+      const ref = await ctx.db.sql.maybe<{ reference: string }>(`SELECT reference FROM deals WHERE id=$1`, [dealId]);
       const session = await ctx.payments.createCheckoutSession({
         paymentId: payment.id,
         amount: payment.amount,
         currency: payment.currency,
-        description: `Deal ${dealId}`,
+        description: `Deal ${ref?.reference ?? dealId}`,
         idempotencyKey: payment.id,
         returnUrl: `${ctx.cfg.APP_RETURN_URL}?dealId=${dealId}&paymentId=${payment.id}`,
       });

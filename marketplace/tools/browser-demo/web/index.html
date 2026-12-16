@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creator Marketplace demo</title>
+<meta name="claude:search" content="A clickable browser demo of a UAE creator marketplace mobile app, shown in a phone frame beside a panel of sample accounts. Sign in as a café or as one of four sample creators to send offers, pay in a sandbox checkout, review content and see earnings. Everything runs in the tab with sample data and resets on reload.">
+<style>
+:root{color-scheme:light;--navy:#102B46;--navy2:#173B5E;--coral:#FF6B52;--cream:#FAF7F0;--ink:#1D2935;--muted:#687581;--line:#E8E3DA;--ok:#1D8065;--warn:#B7791F}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;background:var(--navy);color:#fff;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+button{font:inherit}
+.wrap{min-height:100vh;display:grid;align-items:start;grid-template-columns:minmax(0,1fr) auto;gap:clamp(16px,4vw,56px);max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,32px)}
+aside{padding-inline-end:4px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:clamp(28px,3.4vw,40px);line-height:1.08;margin:0;font-weight:700;letter-spacing:-.01em}
+.lede{color:#C9D4DF;margin:8px 0 0;max-width:60ch}
+.tag{display:inline-block;background:var(--warn);color:#fff;font-weight:600;font-size:13px;padding:3px 10px;border-radius:999px;margin-bottom:12px}
+h2{font-size:15px;margin:0 0 10px;color:#fff;font-weight:600}
+.accts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.acct{all:unset;box-sizing:border-box;cursor:pointer;background:var(--navy2);border:1px solid #2A4D70;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-height:44px}
+.acct:hover{border-color:#5B7FA3}
+.acct:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+.acct[aria-pressed=true]{border-color:var(--coral);box-shadow:inset 0 0 0 1px var(--coral)}
+.acct b{font-weight:600}
+.acct span{color:#AFC0D1;font-size:13px}
+.pw{color:#AFC0D1;font-size:13px;margin:10px 0 0}
+.pw code{color:#fff;background:#0A1F33;padding:2px 6px;border-radius:6px}
+ol{margin:0;padding-inline-start:20px;color:#DCE4EC;display:grid;gap:8px}
+ol b{color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ghost{background:transparent;color:#fff;border:1px solid #3B5F84;border-radius:12px;padding:10px 16px;cursor:pointer;min-height:44px}
+.ghost:hover{border-color:#fff}
+.fine{color:#8FA4B8;font-size:13px;margin:0}
+.phone{position:sticky;top:16px;height:clamp(700px,calc(100vh - 64px),844px);aspect-ratio:390/844;background:#0A1F33;border-radius:44px;padding:10px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.screen{width:100%;height:100%;border-radius:34px;overflow:hidden;background:var(--cream);position:relative}
+iframe{border:0;width:100%;height:100%;display:block}
+.boot{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px;color:var(--ink)}
+.boot b{font-size:18px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--navy);transition:width .2s}
+.boot small{color:var(--muted)}
+.err{color:#C44747}
+.mbar,.mnote{display:none}
+@media (max-width:820px){
+  .wrap{display:flex;flex-direction:column;height:auto;min-height:100%;padding:0;gap:0}
+  aside{display:none}
+  .mbar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--navy)}
+  .mbar select{flex:1;font:16px inherit;min-height:44px;border-radius:10px;border:1px solid #3B5F84;background:var(--navy2);color:#fff;padding:0 10px}
+  .mbar .ghost{padding:8px 12px}
+  .mnote{display:block;margin:0;padding:0 12px 8px;background:var(--navy);color:#AFC0D1;font-size:13px}
+  .phone{position:relative;top:0;height:calc(100dvh - 88px);min-height:560px;aspect-ratio:auto;width:100%;border-radius:0;padding:0;box-shadow:none}
+  .screen{border-radius:0}
+}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mbar">
+    <label for="who" class="fine" style="color:#fff">Sign in as</label>
+    <select id="who"></select>
+    <button class="ghost" id="reset2" type="button">Reset</button>
+  </div>
+  <p class="mnote">Demo with sample data and sandbox payments. Runs in this tab; Reset starts over.</p>
+  <aside>
+    <div>
+      <span class="tag">Demo — sample data, sandbox payments</span>
+      <h1>Creator Marketplace, running in your browser</h1>
+      <p class="lede">This is the real app and the real API, running inside this tab against a copy of the sample database. Payments go through the sandbox provider only. Nothing is sent to a server, and reloading the page starts over.</p>
+    </div>
+    <section>
+      <h2>Sign in as a sample account</h2>
+      <div class="accts" id="accts"></div>
+      <p class="pw">Every sample account uses the password <code>demo-password-2026</code>. Switching accounts keeps what you did.</p>
+    </section>
+    <section>
+      <h2>Things to try</h2>
+      <ol>
+        <li><b>Palm &amp; Bean Café:</b> open deal CM-1002 with Omar and pay for it in the sandbox checkout.</li>
+        <li><b>Omar:</b> the same deal now shows the payment as confirmed. Start work and upload content for it, then approve it as Palm &amp; Bean Café.</li>
+        <li><b>Palm &amp; Bean Café:</b> review Sara's submitted UGC (CM-1004) and approve it or ask for a revision.</li>
+        <li><b>Nadia:</b> sent a counter-offer (CM-1001). Accept or decline it as Palm &amp; Bean Café.</li>
+        <li><b>Layla:</b> open Earnings to see a completed, paid-out sample deal.</li>
+        <li><b>Palm &amp; Bean Café:</b> browse Discover, open a creator and send a new offer.</li>
+      </ol>
+    </section>
+    <div class="row">
+      <button class="ghost" id="reset" type="button">Reset demo data</button>
+      <p class="fine">Admin console is not part of this demo.</p>
+    </div>
+  </aside>
+  <div class="phone"><div class="screen">
+    <div class="boot" id="boot" role="status" aria-live="polite">
+      <b id="bootLabel">Loading the demo</b>
+      <div class="bar"><i id="bootBar"></i></div>
+      <small id="bootNote">About 19 MB the first time. The database and API start inside this tab.</small>
+    </div>
+    <iframe id="app" title="Creator Marketplace app" hidden></iframe>
+  </div></div>
+</div>
+<script type="module">
+{
+  const PASSWORD = 'demo-password-2026';
+  const DOMAIN = 'demo.creator-marketplace.local';
+  const ACCOUNTS = [
+    { id: 'palmandbean', name: 'Palm & Bean Café', note: 'Business · Dubai' },
+    { id: 'layla', name: 'Layla', note: 'Creator · food and dining' },
+    { id: 'omar', name: 'Omar', note: 'Creator · fitness' },
+    { id: 'nadia', name: 'Nadia', note: 'Creator · TikTok' },
+    { id: 'sara', name: 'Sara', note: 'Creator · UGC and product content' },
+  ];
+  const $ = (id) => document.getElementById(id);
+  const frame = $('app');
+  let current = null;
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  $('accts').innerHTML = ACCOUNTS.map((a) => `<button type="button" class="acct" data-id="${a.id}" aria-pressed="false"><b>${esc(a.name)}</b><span>${esc(a.note)}</span></button>`).join('');
+  $('who').innerHTML = `<option value="">Choose a sample account</option>` + ACCOUNTS.map((a) => `<option value="${a.id}">${esc(a.name)} (${esc(a.note.split(' · ')[0])})</option>`).join('');
+
+  const appUrl = new URL('app.html', location.href);
+  function open(id) {
+    current = id;
+    document.querySelectorAll('.acct').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+    $('who').value = id ?? '';
+    frame.src = appUrl.href + (id ? `#as=${encodeURIComponent(`${id}@${DOMAIN}`)}` : '#') + `&t=${Date.now()}`;
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.acct');
+    if (b && frame.dataset.ready) open(b.dataset.id);
+  });
+  $('who').addEventListener('change', (e) => frame.dataset.ready && open(e.target.value || null));
+  for (const id of ['reset', 'reset2']) $(id).addEventListener('click', () => location.reload());
+
+  const setProgress = (label, f) => {
+    $('bootLabel').textContent = label;
+    $('bootBar').style.width = `${Math.round(f * 100)}%`;
+  };
+
+  try {
+    const rt = await import('./demo-runtime.js');
+    const app = await rt.boot(new URL('.', location.href), setProgress);
+    rt.serve(app, () => frame.contentWindow);
+    frame.dataset.ready = '1';
+    frame.hidden = false;
+    $('boot').remove();
+    open(null);
+  } catch (err) {
+    console.error(err);
+    $('bootLabel').textContent = 'The demo could not start in this browser.';
+    $('bootLabel').className = 'err';
+    $('bootNote').textContent = String(err && err.message || err);
+  }
+}
+</script>
+</body>
+</html>

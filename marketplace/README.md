@@ -39,6 +39,9 @@ Demo logins are printed by the seed. All seeded records are flagged as sample da
 - Business: `palmandbean@demo.creator-marketplace.local`.
 - Creators: `layla@`, `omar@`, `nadia@` and `sara@demo.creator-marketplace.local`.
 - Password: `SEED_DEMO_PASSWORD`, default `demo-password-2026`.
+
+A clickable, browser-only build of the mobile app with this sample data (the real API on an
+in-browser Postgres) can be built with `tools/browser-demo`. See its README.
 - The admin password and TOTP secret are generated per seed and shown only in your terminal.
 
 ## Checks

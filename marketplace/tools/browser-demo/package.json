@@ -1,0 +1,14 @@
+{
+  "name": "cm-browser-demo",
+  "private": true,
+  "type": "module",
+  "description": "Builds the clickable browser-only demo: the real API running on PGlite inside the page, plus the Expo web build of the mobile app.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@noble/hashes": "1.8.0",
+    "buffer": "6.0.3"
+  }
+}
