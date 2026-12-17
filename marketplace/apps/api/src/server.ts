@@ -120,15 +120,16 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
     try {
       const claims = await ctx.tokens.verifyAccess(header.slice(7));
       const row = await ctx.db.sql.maybe<{
-        id: string; email: string; full_name: string; role: AuthUser['role']; status: AuthUser['status']; permissions: string[]; email_verified_at: Date | null; business_id: string | null; creator_id: string | null;
+        id: string; email: string; full_name: string; role: AuthUser['role']; status: AuthUser['status']; permissions: string[]; email_verified_at: Date | null; token_version: number; business_id: string | null; creator_id: string | null;
       }>(
-        `SELECT u.id, u.email, u.full_name, u.role, u.status, u.permissions, u.email_verified_at,
+        `SELECT u.id, u.email, u.full_name, u.role, u.status, u.permissions, u.email_verified_at, u.token_version,
                 (SELECT id FROM business_profiles WHERE owner_user_id=u.id) AS business_id,
                 (SELECT id FROM creator_profiles WHERE user_id=u.id) AS creator_id
            FROM users u WHERE u.id=$1`,
         [claims.sub],
       );
-      if (!row) return;
+      // Signed out, password changed or suspended since this token was issued: it no longer counts.
+      if (!row || row.token_version !== (claims.ver ?? 0)) return;
       req.user = {
         id: row.id,
         email: row.email,

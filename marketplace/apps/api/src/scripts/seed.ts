@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { loadConfig } from '../config';
 import { buildApp } from '../server';
 import { hashPassword } from '../auth/password';
+import { sealSecret } from '../auth/secretbox';
 import { newTotpSecret, otpauthUrl, totpAt } from '../auth/totp';
 import type { AuthSession, DealDetailDTO, OfferTermsInput } from '@cm/shared';
 
@@ -98,7 +99,7 @@ async function main() {
   await sql.exec(
     `INSERT INTO users (email, password_hash, full_name, role, permissions, email_verified_at, mfa_secret, mfa_enabled_at, is_demo)
      VALUES ($1,$2,'Demo Admin','admin',$3,now(),$4,now(),true)`,
-    [adminEmail, await hashPassword(adminPassword), ['finance.refund', 'finance.payout', 'settings.manage'], adminSecret],
+    [adminEmail, await hashPassword(adminPassword), ['finance.refund', 'finance.payout', 'settings.manage'], sealSecret(cfg, adminSecret)],
   );
   const admin = await api.req<AuthSession>('POST', '/v1/auth/login', undefined, { email: adminEmail, password: adminPassword, totp: totpAt(adminSecret) });
 

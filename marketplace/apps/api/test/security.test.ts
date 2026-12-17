@@ -59,6 +59,61 @@ describe('sign-in hardening', () => {
   });
 });
 
+describe('sessions and stored secrets', () => {
+  it('signing out and resetting the password end the access token at once', async () => {
+    const u = await register(app, 'creator');
+    expect((await call(app, 'GET', '/v1/me', u.token)).status).toBe(200);
+    await expectOk(call(app, 'POST', '/v1/auth/logout', undefined, { refreshToken: u.refreshToken }));
+    expect((await call(app, 'GET', '/v1/me', u.token)).status).toBe(401);
+
+    const again = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: 'correct-horse-42' }));
+    await expectOk(call(app, 'POST', '/v1/auth/password/forgot', undefined, { email: u.email }));
+    const mail = await app.ctx.db.sql.one<{ body: string }>(`SELECT body FROM outbound_messages WHERE recipient=$1 ORDER BY created_at DESC LIMIT 1`, [u.email]);
+    const code = /(\d{6})/.exec(mail.body)![1]!;
+    await expectOk(call(app, 'POST', '/v1/auth/password/reset', undefined, { email: u.email, code, password: 'new-password-99', confirmPassword: 'new-password-99' }));
+    expect((await call(app, 'GET', '/v1/me', again.accessToken)).status).toBe(401);
+  });
+
+  it('stores authenticator keys encrypted and one-time codes as keyed hashes', async () => {
+    const a = await createAdmin(app);
+    const row = await app.ctx.db.sql.one<{ mfa_secret: string }>(`SELECT mfa_secret FROM users WHERE id=$1`, [a.userId]);
+    expect(row.mfa_secret.startsWith('enc:v1:')).toBe(true);
+    expect(row.mfa_secret).not.toContain(a.secret);
+
+    const u = await register(app, 'business', { verify: false });
+    await app.ctx.db.sql.exec(`UPDATE verification_codes SET created_at = created_at - interval '2 minutes' WHERE user_id=$1`, [u.userId]);
+    await expectOk(call(app, 'POST', '/v1/auth/verify/resend', u.token));
+    const mail = await app.ctx.db.sql.one<{ body: string }>(`SELECT body FROM outbound_messages WHERE recipient=$1 ORDER BY created_at DESC LIMIT 1`, [u.email]);
+    const code = /(\d{6})/.exec(mail.body)![1]!;
+    const stored = await app.ctx.db.sql.one<{ code_hash: string }>(`SELECT code_hash FROM verification_codes WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.userId]);
+    const { createHash } = await import('node:crypto');
+    // A plain hash of the code is not what is stored, so the database alone cannot be searched for it.
+    expect(stored.code_hash).not.toBe(createHash('sha256').update(`${u.userId}:verify_email:${code}`).digest('hex'));
+    expect((await call(app, 'POST', '/v1/auth/verify', u.token, { channel: 'email', code })).status).toBe(200);
+  });
+
+  it('limits how much one account can upload in a day and lets a device drop its push token', async () => {
+    const u = await register(app, 'creator');
+    await app.ctx.db.sql.exec(
+      `INSERT INTO uploads (id, owner_user_id, purpose, storage_key, file_name, mime_type, declared_size_bytes, is_public)
+       VALUES (gen_random_uuid(), $1, 'content', 'content/quota-test', 'big.mp4', 'video/mp4', $2, false)`,
+      [u.userId, 3 * 1024 * 1024 * 1024],
+    );
+    const r = await call<Err>(app, 'POST', '/v1/uploads', u.token, { purpose: 'avatar', fileName: 'a.png', mimeType: 'image/png', sizeBytes: 1000 });
+    expect(r.status).toBe(429);
+    expect(r.body.error.code).toBe('UPLOAD_QUOTA');
+
+    const token = 'ExponentPushToken[security-test-token]';
+    await expectOk(call(app, 'POST', '/v1/me/push-tokens', u.token, { token, platform: 'ios' }));
+    const other = await register(app, 'creator');
+    await expectOk(call(app, 'DELETE', '/v1/me/push-tokens', other.token, { token }));
+    const count = () => app.ctx.db.sql.one<{ n: number }>(`SELECT count(*)::int AS n FROM push_tokens WHERE token=$1`, [token]);
+    expect((await count()).n).toBe(1); // someone else cannot remove it
+    await expectOk(call(app, 'POST', '/v1/auth/logout', undefined, { refreshToken: u.refreshToken, pushToken: token }));
+    expect((await count()).n).toBe(0);
+  });
+});
+
 describe('staff access', () => {
   it('a staff token without a current authenticator sign-in cannot read deals or chats', async () => {
     const business = await createBusiness(app);
@@ -115,6 +170,7 @@ describe('production start-up checks', () => {
     JWT_SECRET: 'a'.repeat(31) + 'b'.repeat(33),
     STORAGE_SIGNING_SECRET: 'c'.repeat(31) + 'd'.repeat(33),
     ANALYTICS_HASH_SECRET: 'e'.repeat(31) + 'f'.repeat(33),
+    DATA_ENCRYPTION_KEY: 'g'.repeat(31) + 'h'.repeat(33),
     PAYMENT_PROVIDER: 'none',
   };
   it('starts with real settings', () => {
@@ -125,6 +181,7 @@ describe('production start-up checks', () => {
     ['short storage secret', { STORAGE_SIGNING_SECRET: 'short-secret-16ch' }, /at least 32/],
     ['default analytics secret', { ANALYTICS_HASH_SECRET: undefined }, /ANALYTICS_HASH_SECRET/],
     ['reused secret', { STORAGE_SIGNING_SECRET: good.JWT_SECRET }, /different/],
+    ['missing encryption key', { DATA_ENCRYPTION_KEY: undefined }, /DATA_ENCRYPTION_KEY/],
     ['missing database', { DATABASE_URL: undefined }, /DATABASE_URL/],
     ['development database password', { DATABASE_URL: 'postgres://cm:cm@db:5432/x' }, /development password/],
     ['plain http API', { PUBLIC_API_URL: 'http://api.example-marketplace.ae' }, /https/],

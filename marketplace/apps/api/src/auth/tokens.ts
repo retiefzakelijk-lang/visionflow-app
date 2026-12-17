@@ -6,6 +6,8 @@ export interface AccessClaims {
   role: string;
   /** true when the session completed MFA (required for admin/support routes). */
   mfa: boolean;
+  /** The account's token_version when the token was issued. A token with an older version is dead. */
+  ver?: number;
 }
 
 export class TokenService {
@@ -19,7 +21,7 @@ export class TokenService {
 
   async signAccess(claims: AccessClaims): Promise<{ token: string; expiresAt: Date }> {
     const expiresAt = new Date(Date.now() + this.ttlSeconds * 1000);
-    const token = await new SignJWT({ role: claims.role, mfa: claims.mfa })
+    const token = await new SignJWT({ role: claims.role, mfa: claims.mfa, ver: claims.ver ?? 0 })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(claims.sub)
       .setIssuedAt()
@@ -37,7 +39,7 @@ export class TokenService {
       audience: 'creator-marketplace-api',
       algorithms: ['HS256'],
     });
-    return { sub: String(payload.sub), role: String(payload.role), mfa: payload.mfa === true };
+    return { sub: String(payload.sub), role: String(payload.role), mfa: payload.mfa === true, ver: typeof payload.ver === 'number' ? payload.ver : 0 };
   }
 }
 

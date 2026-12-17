@@ -3,6 +3,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../src/server';
 import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/auth/password';
+import { sealSecret } from '../src/auth/secretbox';
 import { newTotpSecret, totpAt } from '../src/auth/totp';
 import { migrate } from '../src/scripts/migrate';
 import { MockPaymentProvider } from '../src/providers/payments/mock';
@@ -146,7 +147,7 @@ export async function createAdmin(app: FastifyInstance, permissions: string[] = 
   const secret = newTotpSecret();
   await app.ctx.db.sql.exec(
     `INSERT INTO users (email, password_hash, full_name, role, permissions, email_verified_at, mfa_secret, mfa_enabled_at) VALUES ($1,$2,'Test Admin',$3,$4,now(),$5,now())`,
-    [email, await hashPassword('admin-password-42'), role, permissions, secret],
+    [email, await hashPassword('admin-password-42'), role, permissions, sealSecret(app.ctx.cfg, secret)],
   );
   const s = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/login', undefined, { email, password: 'admin-password-42', totp: totpAt(secret) }));
   return { token: s.accessToken, email, secret, userId: s.user.id };

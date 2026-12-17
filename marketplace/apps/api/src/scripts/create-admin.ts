@@ -15,6 +15,7 @@ import pg from 'pg';
 import { ADMIN_PERMISSIONS } from '@cm/shared';
 import { loadConfig } from '../config';
 import { hashPassword } from '../auth/password';
+import { sealSecret } from '../auth/secretbox';
 import { newTotpSecret, otpauthUrl } from '../auth/totp';
 
 function arg(name: string): string | undefined {
@@ -46,7 +47,7 @@ async function main() {
     await client.query(
       `INSERT INTO users (email, password_hash, full_name, role, permissions, email_verified_at, mfa_secret, mfa_enabled_at, is_demo)
        VALUES ($1,$2,$3,$4,$5,now(),$6,now(),false)`,
-      [email, await hashPassword(password), name, role, permissions, secret],
+      [email, await hashPassword(password), name, role, permissions, sealSecret(config, secret)],
     );
   } finally {
     await client.end();

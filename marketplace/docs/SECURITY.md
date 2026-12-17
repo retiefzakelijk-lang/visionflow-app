@@ -15,9 +15,11 @@ independent party before launch. This document is honest about which of those ar
 | Passwords | Stored only as salted scrypt hashes. The same response and timing for unknown emails, wrong passwords and locked accounts. |
 | Sign-in attempts | Per-address rate limits on every sign-in and code route. Eight failures (password or authenticator code) pause the account for 15 minutes. |
 | One-time codes | Five tries per code, a 60-second wait between codes and at most five codes per account per day. |
-| Sessions | 15-minute access tokens. Refresh tokens are random, stored hashed, replaced on every use, and reuse of an old one signs the whole device family out. On phones the refresh token is in the Keychain / Keystore; the web build keeps nothing in browser storage. |
+| Sessions | 15-minute access tokens that stop working the moment the user signs out or resets their password. Refresh tokens are random, stored hashed, replaced on every use, and reuse of an old one signs the whole device family out. On phones the refresh token is in the Keychain / Keystore; the web build keeps nothing in browser storage. |
 | Staff | Authenticator code required (cannot be turned off in production), each code works once, access lapses after 8 hours, every permission is explicit and every action is written to the audit log. Staff tokens without a current authenticator sign-in are treated as strangers on customer routes. |
 | Other people's data | Every route that takes an id checks the caller owns the record or is a party to the deal; anything else returns "not found". Covered by tests for deals, chats, files, wallet, assistant and reports. |
+| Stored secrets | Authenticator keys are encrypted in the database with a key the database does not hold. One-time codes are stored as keyed hashes. |
+| Uploads | A daily allowance per account (3 GB) on top of per-minute limits. Signing out removes the phone's push-notification token. |
 | Private files | Trade licences, ID documents, submissions and evidence are served only through signed links that expire in 15 minutes. Identity and permit documents open only through their own audited staff routes. File type is checked from the file's contents, not its name. |
 | Money | Amounts are calculated on the server only. A payment counts only after a signed, de-duplicated provider webhook. The sandbox provider cannot run in production. |
 | Input | All input is validated against a schema. All SQL uses parameters. Links must be `https`. |
@@ -50,6 +52,9 @@ covered by `apps/api/test/security.test.ts`, `auth.test.ts` and `legal.test.ts`.
 | Any user could flag any message | Only members of the conversation |
 | Links accepted any scheme (`javascript:`, app schemes) | `https` only |
 | Unlisted businesses could be opened by id | Active, own or deal counterpart only |
+| Access tokens stayed valid for up to 15 minutes after sign-out or password reset | Ended at once |
+| Authenticator keys and code hashes readable by anyone with a copy of the database | Keys encrypted; codes hashed with a server key |
+| No daily upload limit; push token kept after sign-out | Daily allowance; token removed on sign-out |
 
 ## Known and accepted for now
 
@@ -57,12 +62,6 @@ These are smaller and are listed so they are decided on purpose, not forgotten.
 
 - Registering with an email that already has an account says so. Hiding this needs a working
   email provider (the owner would be emailed instead); change it when email goes live.
-- A 15-minute access token stays valid after sign-out or password reset. Suspension applies
-  immediately.
-- The authenticator secret and one-time code hashes are protected by database access control,
-  not separately encrypted. Use an encrypted database and restrict who can read it.
-- Push notifications may reach a phone after sign-out until its token is replaced.
-- No per-user storage quota beyond per-minute upload limits.
 - `pnpm audit` reports advisories in Expo and Next build tooling (`tar`, `postcss`,
   `image-size`). None are in the API that runs in production; clear them with the next Expo
   and Next upgrades.

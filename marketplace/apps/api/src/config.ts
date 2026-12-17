@@ -9,6 +9,8 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8081,http://localhost:19006'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   /** How long a TOTP sign-in keeps admin access across token refreshes. */
+  /** Encrypts authenticator keys at rest. Required in production; derived from JWT_SECRET otherwise. */
+  DATA_ENCRYPTION_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).optional()),
   ADMIN_MFA_SESSION_HOURS: z.coerce.number().min(1).max(24).default(8),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(30),
@@ -78,12 +80,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       JWT_SECRET: cfg.JWT_SECRET,
       STORAGE_SIGNING_SECRET: cfg.STORAGE_SIGNING_SECRET,
       ANALYTICS_HASH_SECRET: cfg.ANALYTICS_HASH_SECRET,
+      DATA_ENCRYPTION_KEY: cfg.DATA_ENCRYPTION_KEY ?? '',
     };
     for (const [name, value] of Object.entries(secrets)) {
       if (value.length < 32) problems.push(`${name} must be at least 32 random characters (openssl rand -hex 32)`);
       if (/change-me|dev-analytics-secret|example|password/i.test(value)) problems.push(`${name} is still a placeholder value`);
     }
-    if (new Set(Object.values(secrets)).size !== Object.keys(secrets).length) problems.push('JWT_SECRET, STORAGE_SIGNING_SECRET and ANALYTICS_HASH_SECRET must all be different');
+    if (new Set(Object.values(secrets)).size !== Object.keys(secrets).length) problems.push('JWT_SECRET, STORAGE_SIGNING_SECRET, ANALYTICS_HASH_SECRET and DATA_ENCRYPTION_KEY must all be different');
     if (!env.DATABASE_URL) problems.push('DATABASE_URL must be set');
     else if (/\/\/cm:cm@/.test(cfg.DATABASE_URL)) problems.push('DATABASE_URL still uses the local development password');
     if (!cfg.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must use https');

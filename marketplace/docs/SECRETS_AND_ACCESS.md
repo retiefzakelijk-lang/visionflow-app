@@ -45,9 +45,20 @@ than 32 characters, still a placeholder or the same as another.
 | `JWT_SECRET` | Signs sign-in tokens. Anyone holding it can act as any user. |
 | `STORAGE_SIGNING_SECRET` | Signs private file links (trade licences, ID documents, submissions). |
 | `ANALYTICS_HASH_SECRET` | Hashes identifiers in analytics so they cannot be reversed. |
+| `DATA_ENCRYPTION_KEY` | Encrypts staff authenticator keys in the database. If it is lost or changed, staff must be given new authenticator keys, so back it up in the password manager. |
 | `DATABASE_URL` | Database user and password. Use a strong password and require TLS (`?sslmode=require`). |
 
 Changing `JWT_SECRET` signs everyone out, which is also the emergency switch if it ever leaks.
+
+## 3a. What costs nothing
+
+Everything in sections 2 and 3 is free: the secrets are random text you generate yourself, and
+the first admin account is created with a command. Also free: a password manager (Bitwarden's
+free plan), two-factor sign-in on GitHub and every other company account, Cloudflare's free plan
+in front of the site, an Expo account, and applying to UAE PASS and to payment providers
+(providers charge per transaction once live, not to apply). The costs that cannot be avoided
+before a public launch are hosting, a domain, the Apple and Google developer accounts, and an
+independent security test.
 
 ## 4. Keys issued by other companies
 

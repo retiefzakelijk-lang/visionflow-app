@@ -10,6 +10,9 @@ import { loadDealForUser } from '../services/deals';
 import { fileUrl, isPrivatePurpose, limitsFor, validateUploadRequest } from '../services/uploads';
 import { parse, requireUser } from '../server';
 
+/** 3 GB a day per account: several full-length videos with revisions, far below abuse levels. */
+export const DAILY_UPLOAD_BYTES = 3 * 1024 * 1024 * 1024;
+
 export async function uploadRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
 
@@ -22,6 +25,14 @@ export async function uploadRoutes(app: FastifyInstance) {
     const creatorOnly = ['avatar', 'portfolio', 'permit_document', 'content', 'post_evidence', 'metrics_evidence'];
     if (creatorOnly.includes(input.purpose) && user.role !== 'creator') throw forbidden('This upload type is for creators');
     if ((input.purpose === 'logo' || input.purpose === 'brand_asset') && user.role !== 'business') throw forbidden('This upload type is for businesses');
+    // Daily allowance per account, so one account cannot fill the storage.
+    const used = await ctx.db.sql.one<{ bytes: string }>(
+      `SELECT COALESCE(sum(COALESCE(size_bytes, declared_size_bytes)),0)::text AS bytes FROM uploads WHERE owner_user_id=$1 AND created_at > now() - interval '24 hours' AND status <> 'rejected'`,
+      [user.id],
+    );
+    if (Number(used.bytes) + input.sizeBytes > DAILY_UPLOAD_BYTES) {
+      throw new AppError(429, 'UPLOAD_QUOTA', 'You have reached today\'s upload limit. Try again tomorrow or contact support.');
+    }
     const id = randomUUID();
     const ext = input.fileName.includes('.') ? input.fileName.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : 'bin';
     await ctx.db.sql.exec(

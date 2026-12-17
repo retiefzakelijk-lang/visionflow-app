@@ -123,6 +123,13 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
   held until the starting device completes the flow. Nothing is written to `users` before then.
 - `users.mfa_last_step`: last accepted authenticator time step, so a code works once.
 
+### Migration 0011: session version
+
+- `users.token_version`: carried in every access token; raised on sign-out and password reset
+  so older access tokens stop working at once.
+- `users.mfa_secret` now holds an encrypted value (`enc:v1:…`); older plain values are
+  encrypted on the next staff sign-in.
+
 ## Integrity guarantees enforced in the database
 
 | Guarantee | Mechanism |

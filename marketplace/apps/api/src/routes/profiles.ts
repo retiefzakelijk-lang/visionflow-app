@@ -350,6 +350,13 @@ export async function profileRoutes(app: FastifyInstance) {
     return { push: row?.push ?? {}, email: row?.email ?? {}, marketing: u.marketing_consent };
   });
 
+  app.delete('/me/push-tokens', async (req, reply) => {
+    const user = requireUser(req);
+    const input = parse(pushTokenSchema.pick({ token: true }), req.body);
+    await ctx.db.sql.exec(`DELETE FROM push_tokens WHERE user_id=$1 AND token=$2`, [user.id, input.token]);
+    return reply.status(204).send();
+  });
+
   app.post('/me/push-tokens', async (req, reply) => {
     const user = requireUser(req);
     const input = parse(pushTokenSchema, req.body);
