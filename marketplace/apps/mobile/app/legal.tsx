@@ -297,14 +297,46 @@ export default function LegalDetails() {
     }
   };
 
+  // Everything marked required must be filled in before the form can be sent.
+  const missing: string[] = [];
+  if (legal) {
+    const has = (k: string) => !!v[k]?.trim();
+    if (legal.role === 'business') {
+      if (!has('legalName')) missing.push('legal name');
+      if (!has('tradeLicenceNumber')) missing.push('trade licence number');
+      if (!has('licenceAuthority')) missing.push('who issued the licence');
+      if (!has('licenceExpiresOn') || validateIsoDate(v.licenceExpiresOn ?? '', 'future')) missing.push('licence expiry date');
+      if (!uploads.licenceUploadId) missing.push('file of the trade licence');
+      if (!has('signatoryName')) missing.push('authorised signatory');
+      if (has('trn') && !/^\d{15}$/.test(v.trn!.trim())) missing.push('a valid 15 digit TRN');
+      if (has('trn') && !uploads.vatCertificateUploadId && !onFile('vat_certificate')) missing.push('VAT certificate');
+    } else {
+      if (!has('legalName')) missing.push('legal name');
+      if (!has('dateOfBirth') || validateIsoDate(v.dateOfBirth ?? '', { minAge: 18 })) missing.push('date of birth (18 or older)');
+      if (!(v.idType === 'uae_pass' && legal.uaePass.verified) && !uploads.idUploadId) missing.push('photo of your ID');
+      if (has('permitNumber') && !uploads.permitUploadId) missing.push('copy of the permit');
+    }
+  }
+  const locked = legal?.role === 'business' && legal.status === 'not_submitted';
   const title = user?.role === 'business' ? 'Business verification' : 'Identity and licences';
   return (
     <Screen
       refreshing={q.isRefetching}
       onRefresh={() => q.refetch()}
-      footer={legal ? <Button label={legal.status === 'not_submitted' ? 'Submit for checking' : 'Save and submit again'} onPress={save} loading={saving} testID="legal-submit" /> : undefined}
+      footer={
+        legal ? (
+          <View style={{ gap: space.xs }}>
+            {missing.length ? (
+              <Text variant="small" muted testID="legal-missing">
+                Still needed: {missing.join(', ')}.
+              </Text>
+            ) : null}
+            <Button label={legal.status === 'not_submitted' ? 'Submit for checking' : 'Save and submit again'} onPress={save} loading={saving} disabled={missing.length > 0} testID="legal-submit" />
+          </View>
+        ) : undefined
+      }
     >
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen options={{ title, headerBackVisible: !locked, gestureEnabled: !locked }} />
       {q.isLoading ? (
         <LoadingState rows={4} />
       ) : q.isError || !legal ? (

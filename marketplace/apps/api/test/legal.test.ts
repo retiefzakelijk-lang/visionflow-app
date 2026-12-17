@@ -236,3 +236,22 @@ describe('UAE PASS', () => {
     expect(calls).toEqual(['https://stg-id.uaepass.ae/idshub/token', 'https://stg-id.uaepass.ae/idshub/userinfo']);
   });
 });
+
+describe('required details', () => {
+  it('refuses a business submission without the licence file or other required fields', async () => {
+    const business = await createBusiness(app, { legal: 'none' });
+    const base = {
+      legalName: 'Test Trading LLC', tradeLicenceNumber: 'TL-1234', licenceAuthority: 'DET',
+      licenceExpiresOn: new Date(Date.now() + 200 * 86400_000).toISOString().slice(0, 10), signatoryName: 'Test Owner',
+    };
+    const noFile = await call<Err>(app, 'PUT', '/v1/business/legal', business.token, base);
+    expect(noFile.status).toBe(400);
+    expect(noFile.body.error.fields?.licenceUploadId).toBeTruthy();
+    const licence = await upload(app, business.token, 'verification_document');
+    const noNumber = await call<Err>(app, 'PUT', '/v1/business/legal', business.token, { ...base, tradeLicenceNumber: '', licenceUploadId: licence.uploadId });
+    expect(noNumber.status).toBe(400);
+    expect(noNumber.body.error.fields?.tradeLicenceNumber).toBeTruthy();
+    const legal = await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', business.token));
+    expect(legal.status).toBe('not_submitted');
+  });
+});
