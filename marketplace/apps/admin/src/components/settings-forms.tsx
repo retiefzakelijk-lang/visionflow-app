@@ -361,6 +361,9 @@ export function ComplianceForm({ current }: { current: SettingsResponse['complia
     { key: 'requireCreatorIdentityForPayout', label: 'Creators must have a verified identity before a payout', hint: 'Applies to staff payouts and creator cash out.' },
     { key: 'requirePermitForActivation', label: 'Require a verified permit before a creator profile goes live', hint: 'Approval is refused until the permit is verified.' },
     { key: 'showPermitStatusPublicly', label: 'Show permit status on public creator profiles', hint: 'Only verified permits are ever shown as verified.' },
+    { key: 'requirePhoneVerification', label: 'Users must verify a mobile number (text message or WhatsApp) before sending offers', hint: 'Off at launch: email verification only. Turn on after an SMS or WhatsApp provider is connected, otherwise nobody receives a code.' },
+    { key: 'requireLicenceBeforeOffers', label: 'Businesses must upload their trade licence before sending offers', hint: 'Payment still needs the licence to be verified.' },
+    { key: 'requireCreatorPhoto', label: 'Creators must add a profile photo', hint: 'Needed before a creator can save a profile or submit it for review.' },
     { key: 'requireBusinessReviewBeforeOffers', label: 'Businesses must be approved before sending offers', hint: 'New businesses wait in the review queue first.' },
   ];
   return (

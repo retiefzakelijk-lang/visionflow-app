@@ -343,6 +343,7 @@ export async function meDTO(ctx: AppContext, userId: string, sql: Sql = ctx.db.s
     emailVerified: !!u.email_verified_at,
     phone: u.phone,
     phoneVerified: !!u.phone_verified_at,
+    phoneRequired: (await getSetting(ctx.db.sql, 'compliance')).requirePhoneVerification,
     mfaEnabled: !!u.mfa_enabled_at,
     permissions: u.permissions,
     marketingConsent: u.marketing_consent,

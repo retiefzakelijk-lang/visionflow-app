@@ -30,7 +30,7 @@ function AuthGate() {
       if (segments[1] !== 'verify') router.replace('/verify');
       return;
     }
-    if (!user.phoneVerified && user.role !== 'admin' && user.role !== 'support') {
+    if (user.phoneRequired && !user.phoneVerified && user.role !== 'admin' && user.role !== 'support') {
       if (segments[1] !== 'verify-phone') router.replace('/verify-phone');
       return;
     }

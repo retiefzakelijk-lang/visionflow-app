@@ -51,6 +51,8 @@ export interface MeUser {
   emailVerified: boolean;
   phone: string | null;
   phoneVerified: boolean;
+  /** True when the platform currently requires a verified mobile number (an Admin setting). */
+  phoneRequired: boolean;
   mfaEnabled: boolean;
   permissions: string[];
   marketingConsent: boolean;

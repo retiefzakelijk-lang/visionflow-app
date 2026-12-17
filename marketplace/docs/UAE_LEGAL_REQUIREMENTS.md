@@ -216,3 +216,10 @@ What is still open (needs the owner or a provider):
 - Real SMS and WhatsApp delivery. The current `LogPhoneProvider` only logs codes. A provider account is needed, with a registered UAE sender ID for SMS and an approved template for WhatsApp.
 - UAE PASS stays off until Telecommunications and Digital Government Regulatory Authority (TDRA) credentials are issued.
 - The texts in `packages/shared/src/legal-docs.ts` are drafts. A UAE lawyer must review them and company details must be filled in under Admin settings, then `reviewedByLawyer` set. Until then the apps show a draft notice.
+
+## Automatic checks and cost control (added 2026-12-17)
+
+- **Email only at launch.** Phone verification is built but off (`compliance.requirePhoneVerification` = false). Turn it on in Admin settings after a messaging provider is connected.
+- **Trade licence auto-check.** `LicenceCheckProvider` (`apps/api/src/providers/licence-check.ts`) looks a licence up and `compareLicence` compares status, expiry and trade name with what the business declared. A full match verifies the business with a system audit entry. A mismatch, an unknown licence, an uncovered emirate or a service error leaves the business in the staff queue with the reasons audited. It never rejects. No lookup service is connected yet (`NoLicenceCheck`), so every licence goes to staff until a vendor contract exists and an adapter is written against its real API.
+- **Keeping identity checks cheap.** Order of use: (1) UAE PASS, free, once credentials are issued; (2) identity document upload with staff review, no per check fee; (3) a paid automatic ID and face check only when staff cannot decide, or for high value payouts. Paid checks cost roughly USD 0.33 each at one vendor (Didit), so cost scales with flagged cases only.
+- **Privacy notice** now names face and ID check data, automatic checks that never reject alone, and a retention period that a lawyer must set.

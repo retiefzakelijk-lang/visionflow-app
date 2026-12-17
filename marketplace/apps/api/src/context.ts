@@ -4,6 +4,7 @@ import type { TokenService } from './auth/tokens';
 import type { StorageProvider } from './providers/storage/types';
 import type { PaymentProvider } from './providers/payments/types';
 import type { EmailProvider } from './providers/email';
+import type { LicenceCheckProvider } from './providers/licence-check';
 import type { PhoneProvider } from './providers/phone';
 import type { PushProvider } from './providers/push';
 import type { UrlSigner } from './lib/signed-urls';
@@ -21,6 +22,7 @@ export interface AppContext {
   payments: PaymentProvider;
   email: EmailProvider;
   phone: PhoneProvider;
+  licenceCheck: LicenceCheckProvider;
   push: PushProvider;
   signer: UrlSigner;
   spell: SpellChecker;

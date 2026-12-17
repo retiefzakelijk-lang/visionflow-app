@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { call, expectOk, latestPhoneCode, register, setupApp } from './helpers';
+import { call, expectOk, latestPhoneCode, register, setupApp, terms } from './helpers';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -54,5 +54,21 @@ describe('sign-up: terms, phone codes and legal documents', () => {
     const docs = await expectOk(call<{ version: string; reviewedByLawyer: boolean; documents: { kind: string; body?: string; title: string }[] }>(app, 'GET', '/v1/legal-documents', undefined));
     expect(docs.reviewedByLawyer).toBe(false);
     expect(docs.documents.map((d) => d.kind)).toEqual(expect.arrayContaining(['terms', 'privacy', 'creator_rules', 'business_rules', 'payment_terms']));
+  });
+});
+
+describe('phone verification is an Admin setting', () => {
+  it('blocks offers without a verified phone only while the setting is on', async () => {
+    const u = await register(app, 'business', { verifyPhone: false });
+    await expectOk(call(app, 'PUT', '/v1/business/profile', u.token, { businessName: 'P Café', businessType: 'cafe_restaurant', categorySlug: 'food', emirate: 'Dubai', city: 'Dubai' }));
+    const set = (v: boolean) => app.ctx.db.sql.exec(`UPDATE platform_settings SET value = value || $1::jsonb WHERE key='compliance'`, [JSON.stringify({ requirePhoneVerification: v })]);
+    await set(true);
+    const blocked = await call<Err>(app, 'POST', '/v1/offers', u.token, { creatorId: '00000000-0000-4000-8000-000000000000', terms: terms() });
+    expect(blocked.body.error.code).toBe('PHONE_VERIFICATION_REQUIRED');
+    const me = await expectOk(call<{ phoneRequired: boolean }>(app, 'GET', '/v1/me', u.token));
+    expect(me.phoneRequired).toBe(true);
+    await set(false);
+    const next = await call<Err>(app, 'POST', '/v1/offers', u.token, { creatorId: '00000000-0000-4000-8000-000000000000', terms: terms() });
+    expect(next.body.error.code).not.toBe('PHONE_VERIFICATION_REQUIRED');
   });
 });

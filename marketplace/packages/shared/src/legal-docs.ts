@@ -122,6 +122,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKind, LegalDocument> = {
           'Verification data: for businesses, the trade licence, its details and the signatory; for creators, legal name, date of birth, identity document or UAE PASS confirmation, and profile photo.',
           'Marketplace data: profile, social accounts you link, offers, messages, content you upload, payments and payouts, and support requests.',
           'Technical data: device and sign-in information used to protect your account.',
+          'Biometric and identity-check data: if we ask you to check your identity with an automated service, we process an image of your identity document, a live photo or short video of your face, and the result of comparing your face with the document. We collect this only to confirm that you are the person on the document.',
         ],
       },
       {
@@ -133,13 +134,14 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKind, LegalDocument> = {
       {
         heading: '3. Who sees it',
         body: [
-          'Other users see your public profile and what is needed for a deal. Identity and licence documents are seen only by our verification staff, and each time one is opened it is logged. Service providers such as our payment partner, email, SMS and WhatsApp senders, and hosting handle data for us under contract. We do not sell your data.',
+          'Other users see your public profile and what is needed for a deal. Identity and licence documents are seen only by our verification staff, and each time one is opened it is logged. Service providers such as our payment partner, email, SMS and WhatsApp senders, our identity and trade licence check services, and hosting handle data for us under contract. We do not sell your data.',
+          'Identity and face checks, and trade licence lookups, may run automatically. An automatic check can confirm a match. It never rejects you by itself: anything that does not match is reviewed by a person on our team, and you can ask for that review at any time.',
         ],
       },
       {
         heading: '4. How long we keep it',
         body: [
-          'Documents and records are kept as long as the account is open and as long as the law or a dispute requires. You can ask us to delete your account from the app. Some records must be kept for legal reasons.',
+          'Face images and identity check data are deleted [period to be set with a lawyer] after the check is completed, unless the law or a dispute requires us to keep them. Other documents and records are kept as long as the account is open and as long as the law or a dispute requires. You can ask us to delete your account from the app. Some records must be kept for legal reasons.',
         ],
       },
       {

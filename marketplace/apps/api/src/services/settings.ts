@@ -79,7 +79,7 @@ const DEFAULTS = {
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
   matching: { aiBriefReading: false } as MatchingSettings,
   assistant: { aiAnswers: false } as AssistantSettings,
-  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: true, requireLicenceBeforeOffers: true, requireCreatorPhoto: true } as ComplianceSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
 

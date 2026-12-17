@@ -6,7 +6,7 @@ import type { AuthUser } from '../context';
 import { audit } from '../lib/audit';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { iso } from '../lib/format';
-import { legalProfile, legalReviewView, submitBusinessLegal, submitCreatorLegal } from '../services/legal';
+import { legalProfile, legalReviewView, submitBusinessLegal, submitCreatorLegal, tryAutoVerifyBusiness } from '../services/legal';
 import { notify } from '../services/notifications';
 import { privateFileUrl } from '../services/uploads';
 import { parse, requireRole, requireStaff, requireUser } from '../server';
@@ -34,6 +34,7 @@ export async function legalRoutes(app: FastifyInstance) {
       await submitBusinessLegal(tx, user, input);
       await audit(tx, act(req, user), 'business.legal_submitted', 'business_profile', user.businessId);
     });
+    await tryAutoVerifyBusiness(ctx, user.businessId!);
     return legalProfile(ctx, sql, user);
   });
 

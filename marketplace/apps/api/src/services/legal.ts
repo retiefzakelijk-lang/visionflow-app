@@ -10,6 +10,8 @@ import {
 } from '@cm/shared';
 import type { AppContext, AuthUser } from '../context';
 import type { Sql } from '../db';
+import { audit } from '../lib/audit';
+import { compareLicence } from '../providers/licence-check';
 import { AppError, badRequest, conflict } from '../lib/errors';
 import { iso } from '../lib/format';
 import { getSetting } from './settings';
@@ -193,4 +195,42 @@ export async function legalReviewView(ctx: AppContext, sql: Sql, userId: string,
   const profile = await legalProfile(ctx, sql, { id: userId, role });
   const docs = await latestDocuments(sql, userId);
   return { ...profile, documents: docs.map((d) => ({ id: d.id, kind: d.kind, status: d.status, uploadedAt: iso(d.created_at)! })) };
+}
+
+/**
+ * After a business submits its licence details: ask the licence lookup service, and verify the
+ * business only when every field agrees. Any mismatch, missing coverage or service error leaves the
+ * business in the staff queue with the reasons recorded. It never rejects.
+ */
+export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string): Promise<'verified' | 'staff'> {
+  if (!ctx.licenceCheck.available) return 'staff';
+  const sql = ctx.db.sql;
+  const b = await sql.one<{ owner_user_id: string; legal_name: string; trade_licence_number: string; licence_authority: string; licence_expires_on: Date | string }>(
+    `SELECT owner_user_id, legal_name, trade_licence_number, licence_authority, licence_expires_on FROM business_profiles WHERE id=$1`,
+    [businessId],
+  );
+  const expiresOn = typeof b.licence_expires_on === 'string' ? b.licence_expires_on.slice(0, 10) : b.licence_expires_on.toISOString().slice(0, 10);
+  let issues: string[];
+  try {
+    const found = await ctx.licenceCheck.lookup({ licenceNumber: b.trade_licence_number, authority: b.licence_authority });
+    issues = compareLicence({ legalName: b.legal_name, licenceNumber: b.trade_licence_number, expiresOn }, found);
+  } catch {
+    issues = ['lookup_unavailable'];
+  }
+  const system = { id: null, role: 'system' };
+  if (issues.length) {
+    await audit(sql, system, 'business.auto_check.needs_staff', 'business_profile', businessId, { provider: ctx.licenceCheck.name, issues });
+    return 'staff';
+  }
+  await ctx.db.tx(async (tx) => {
+    // Only a still-pending submission is verified, so a staff decision made in the meantime stands.
+    const moved = await tx.exec(
+      `UPDATE business_profiles SET status='active', verification_status='verified', review_note=NULL WHERE id=$1 AND verification_status='pending'`,
+      [businessId],
+    );
+    if (!moved) return;
+    await tx.exec(`UPDATE verification_documents SET status='accepted' WHERE user_id=$1 AND kind IN ('trade_licence','signatory_id','vat_certificate') AND status='pending'`, [b.owner_user_id]);
+    await audit(tx, system, 'business.auto_check.verified', 'business_profile', businessId, { provider: ctx.licenceCheck.name });
+  });
+  return 'verified';
 }

@@ -11,6 +11,7 @@ const base: MeUser = {
   emailVerified: true,
   phone: null,
   phoneVerified: true,
+  phoneRequired: true,
   mfaEnabled: false,
   permissions: [],
   marketingConsent: false,
@@ -23,6 +24,7 @@ describe('homeRouteFor', () => {
     expect(homeRouteFor(null)).toBe('/welcome');
     expect(homeRouteFor({ ...base, emailVerified: false })).toBe('/verify');
     expect(homeRouteFor({ ...base, phoneVerified: false })).toBe('/verify-phone');
+    expect(homeRouteFor({ ...base, phoneVerified: false, phoneRequired: false })).toBe('/onboarding/business-details');
   });
 
   it('walks businesses through onboarding', () => {
