@@ -113,7 +113,16 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
   app.decorate('ctx', ctx);
   app.decorateRequest('user', null);
 
-  await app.register(helmet, { contentSecurityPolicy: false });
+  // This server only returns JSON and files, never pages, so the strictest policy applies.
+  await app.register(helmet, {
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },
+    referrerPolicy: { policy: 'no-referrer' },
+    crossOriginResourcePolicy: { policy: 'same-site' },
+  });
+  // Responses can hold private data. Unless a route sets its own caching, shared caches must not keep them.
+  app.addHook('onSend', async (_req, reply) => {
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+  });
   await app.register(cors, {
     origin: cfg.CORS_ORIGINS.split(',').map((s) => s.trim()),
     credentials: false,

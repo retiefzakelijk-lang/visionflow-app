@@ -195,3 +195,14 @@ describe('production start-up checks', () => {
     expect(() => loadConfig({ ...good, NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toThrow(/NODE_ENV/);
   });
 });
+
+describe('response headers', () => {
+  it('sends a strict policy and does not let shared caches keep responses', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/config' });
+    expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+});

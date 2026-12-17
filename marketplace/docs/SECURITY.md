@@ -28,6 +28,8 @@ independent party before launch. This document is honest about which of those ar
 | Logs | Sign-in tokens and query strings (which can carry file links and one-time codes) are never logged. Message bodies are redacted in production. |
 | Staff console | Session cookies are `httpOnly`, `Secure`, `SameSite=Strict`. A content security policy limits scripts, images and requests to the console's own address; HSTS forces https. |
 | UAE PASS | Each flow is bound to the device that started it: finishing needs a secret that never passes through the browser. A redirect alone changes nothing on any account. |
+| Response headers | A strict content security policy (`default-src 'none'`, no framing), `nosniff`, no referrer, and `Cache-Control: no-store` unless a route sets its own caching, so private data is not kept in shared caches. |
+| Automatic checks | `pnpm security:scan` (secrets in tracked files) and `pnpm security:audit` (dependency advisories reaching the server) run in CI. See `docs/SECRETS_ROTATION.md` for the secret inventory, rotation and what to do after a leak. |
 | AI features | Off by default. The model has no tools, sees only the asking user's own records and never decides money, refunds or disputes. |
 
 ## Review of December 2026

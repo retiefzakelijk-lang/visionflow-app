@@ -1,0 +1,63 @@
+# Keeping secrets secret: inventory, rotation and incident steps
+
+Rule one: a secret is typed only into the hosting provider's secret store or a password manager.
+Never into chat, email, a ticket, a screenshot, the repository, the phone app or the staff console.
+`pnpm security:scan` and the CI job fail the build when a tracked file looks like it holds one.
+
+## Rules
+
+1. One set of secrets per environment (development, staging, production). Never reuse a value.
+2. Generate values with a password manager or `openssl rand -base64 48`. At least 32 characters, random.
+3. Production reads secrets from the host's secret store, not from a file on disk or a committed file.
+4. Two-factor sign-in (authenticator app or passkey) on every account that can read or change a secret:
+   the hosting provider, the code host, the payment provider, the messaging provider, UAE PASS, the
+   domain registrar, the email provider.
+5. Give each provider key only the permissions it needs. Use restricted keys, not owner keys.
+6. Only `EXPO_PUBLIC_*` and `NEXT_PUBLIC_*` values may reach a client. They are public by design.
+7. Rotate on a schedule (below), when someone with access leaves, and at once after any suspected leak.
+
+## Inventory
+
+| Secret | Used for | If it leaks | Rotation effect |
+| --- | --- | --- | --- |
+| `JWT_SECRET` | Signing sign-in tokens | Anyone can forge a session | Everyone is signed out |
+| `DATA_ENCRYPTION_KEY` | Encrypts authenticator keys and provider tokens at rest | Stored authenticator keys can be read with a database copy | Needs a re-encryption run before the old key is removed. Keep both keys during the change |
+| `STORAGE_SIGNING_SECRET` | Signs private file links | Anyone can open private files | Open links stop working, new ones work |
+| `ANALYTICS_HASH_SECRET` | Hashes identifiers in analytics | Hashes can be reversed by guessing | Analytics identifiers restart |
+| `DATABASE_URL` password | Database access | Full data access | Change in the database and the secret store, then restart |
+| `UAEPASS_CLIENT_SECRET` | UAE PASS sign-in | Someone can impersonate the app to UAE PASS | Ask the UAE PASS onboarding team to reissue |
+| Payment provider keys and webhook secret | Payments | Forged payments or paid refunds | Roll in the provider dashboard, update the secret store, restart |
+| Messaging provider key (SMS, WhatsApp) | Sending codes | Abuse and cost | Roll in the dashboard, update, restart |
+| Email provider key | Sending email | Phishing from our domain | Roll in the dashboard, update, restart |
+| Licence and identity check keys | Automatic checks | Abuse and cost, access to submitted data | Roll in the dashboard, update, restart |
+| `ANTHROPIC_API_KEY` | Optional AI features | Abuse and cost | Create a new key, delete the old one |
+
+Schedule: every 90 days for provider keys, every 180 days for the signing secrets, immediately on
+any change of staff with access. Put the dates in a calendar.
+
+## How to rotate a secret
+
+1. Generate the new value in the password manager.
+2. Put it in the staging secret store and test sign-in, a payment in sandbox, a file link and a code.
+3. Put it in the production secret store and restart. For `DATA_ENCRYPTION_KEY`, follow the
+   re-encryption step first.
+4. Revoke the old value at the provider, or remove it from the secret store.
+5. Write down the date and who did it.
+
+## If a secret may have leaked
+
+1. Rotate it now, before finding out how it leaked.
+2. Remove it from wherever it appeared (a commit does not disappear: rotate anyway).
+3. Look in the audit log and provider dashboards for use you do not recognise since it leaked.
+4. For `JWT_SECRET` or `STORAGE_SIGNING_SECRET`: also review staff accounts and recent file openings.
+5. If personal data may have been read, a lawyer must decide whether the UAE data protection law
+   requires notice to the regulator and the people affected. Do this within hours, not days.
+6. Write down what happened and what changed.
+
+## Checks that run automatically
+
+- `pnpm security:scan`: fails when a tracked file looks like a key, token or private key.
+- `pnpm security:audit`: fails on a high or critical dependency advisory that reaches the server,
+  the staff console or the shared package. Findings that reach only the phone app's build tooling are
+  listed. They run on the developer's machine during a build, not on the server or in the app.
+- The server refuses to start in production with placeholder, short or reused secrets.

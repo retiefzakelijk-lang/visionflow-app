@@ -42,3 +42,24 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: marketplace
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: marketplace/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: marketplace/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Scan tracked files for secrets
+        run: pnpm security:scan
+      - name: Dependency audit (server, console, shared)
+        run: pnpm security:audit
