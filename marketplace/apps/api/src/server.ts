@@ -14,6 +14,7 @@ import { MockPaymentProvider } from './providers/payments/mock';
 import { UnavailablePaymentProvider } from './providers/payments/none';
 import { fileKeyFor } from './auth/secretbox';
 import { EncryptedStorage } from './providers/storage/encrypted';
+import { ClaudeLicenceReader } from './providers/licence-reader';
 import { DiditClient } from './providers/didit';
 import { LogEmailProvider, ResendEmailProvider } from './providers/email';
 import { LogPhoneProvider, TwilioPhoneProvider } from './providers/phone';
@@ -89,6 +90,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
         : new LogPhoneProvider(db.sql, log.info, cfg.NODE_ENV),
     licenceCheck: new NoLicenceCheck(),
     identityCheck: new NoIdentityCheck(),
+    licenceReader: cfg.ANTHROPIC_API_KEY ? new ClaudeLicenceReader(cfg.ANTHROPIC_API_KEY) : null,
     didit: cfg.DIDIT_API_KEY ? new DiditClient({ apiKey: cfg.DIDIT_API_KEY, workflowId: cfg.DIDIT_WORKFLOW_ID!, webhookSecret: cfg.DIDIT_WEBHOOK_SECRET! }) : null,
     push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
     signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),

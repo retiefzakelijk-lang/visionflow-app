@@ -1,0 +1,53 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { LegalProfileDTO } from '@cm/shared';
+import { ClaudeLicenceReader, compareDocument, type LicenceRead } from '../src/providers/licence-reader';
+import { call, createBusiness, expectOk, setupApp, submitBusinessLegal } from './helpers';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await setupApp();
+});
+afterAll(async () => app?.close());
+
+const future = new Date(Date.now() + 200 * 86400_000).toISOString().slice(0, 10);
+const declared = { legalName: 'Test Trading LLC', licenceNumber: 'TL-1234', expiresOn: future };
+const read = (o: Partial<LicenceRead> = {}): LicenceRead => ({ readable: true, tradeName: 'TEST TRADING L.L.C', licenceNumber: 'TL 1234', expiresOn: future, authority: 'DET', ...o });
+
+describe('licence file reading', () => {
+  it('compares the file with the typed details', () => {
+    expect(compareDocument(declared, read()).issues).toEqual([]);
+    expect(compareDocument(declared, read({ licenceNumber: 'XX-999' })).issues).toEqual(['number_differs']);
+    expect(compareDocument(declared, read({ tradeName: 'Other Co' })).issues).toEqual(['name_differs']);
+    expect(compareDocument(declared, read({ expiresOn: '2020-01-01' })).issues).toEqual(['licence_expired']);
+    expect(compareDocument(declared, read({ readable: false })).issues).toEqual(['unreadable']);
+  });
+
+  it('sends the file to the reader with the key in a header only and parses the answer', async () => {
+    let init: RequestInit | undefined;
+    const fake = (async (_u: string, i: RequestInit) => {
+      init = i;
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"readable":true,"tradeName":"A","licenceNumber":"1","expiresOn":"2030-01-01","authority":"DET"}' }] }));
+    }) as unknown as typeof fetch;
+    const r = await new ClaudeLicenceReader('sk-test-1234567890', fake).read({ bytes: Buffer.from('x'), mime: 'application/pdf' });
+    expect(r.tradeName).toBe('A');
+    expect((init!.headers as Record<string, string>)['x-api-key']).toBe('sk-test-1234567890');
+    expect(String(init!.body)).not.toContain('sk-test');
+  });
+
+  it('rejects a business whose file disagrees, and sends a matching file to staff', async () => {
+    const ctx = app.ctx as { licenceReader: unknown };
+    ctx.licenceReader = { configured: true, read: async () => read({ licenceNumber: 'WRONG-1' }) };
+    const bad = await createBusiness(app, { legal: 'none' });
+    const rejected = await expectOk(submitBusinessLegal(app, bad.token, { tradeLicenceNumber: 'TL-1234', legalName: 'Test Trading LLC' }));
+    expect(rejected.status).toBe('rejected');
+    expect(rejected.reviewNote).toMatch(/number/i);
+
+    ctx.licenceReader = { configured: true, read: async () => read() };
+    const ok = await createBusiness(app, { legal: 'none' });
+    const pending = await expectOk(submitBusinessLegal(app, ok.token, { tradeLicenceNumber: 'TL-1234', legalName: 'Test Trading LLC', licenceExpiresOn: future }));
+    expect(pending.status).toBe('pending');
+    expect((await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', ok.token))).status).toBe('pending');
+    ctx.licenceReader = null;
+  });
+});

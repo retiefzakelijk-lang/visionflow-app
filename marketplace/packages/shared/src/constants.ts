@@ -189,6 +189,7 @@ export const NOTIFICATION_TYPES = [
   'creator_interested',
   'application_received',
   'message_new',
+  'perfect_match',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

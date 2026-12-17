@@ -7,6 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { ConfirmProvider, ToastProvider } from '@/components';
+import * as Notifications from 'expo-notifications';
+import { registerForPush } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { homeRouteFor } from '@/lib/routing';
 import { colors } from '@/theme';
@@ -36,6 +38,22 @@ function AuthGate() {
     }
     if (inAuth || first === undefined) router.replace(homeRouteFor(user) as never);
   }, [navReady, status, user, segments, router]);
+
+  // Once signed in and verified, register this phone for push messages (does nothing on web or without a project id).
+  const userId = user?.id;
+  const verified = !!user?.emailVerified;
+  useEffect(() => {
+    if (status === 'signedIn' && userId && verified) void registerForPush();
+  }, [status, userId, verified]);
+
+  // Tapping a push opens the deal it is about, or the notifications list.
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const data = r.notification.request.content.data as { dealId?: string | null } | undefined;
+      router.push((data?.dealId ? `/deal/${data.dealId}` : '/notifications') as never);
+    });
+    return () => sub.remove();
+  }, [router]);
 
   if (status !== 'restoring') return null;
   return (

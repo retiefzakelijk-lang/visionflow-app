@@ -15,6 +15,14 @@ export interface LegalSettings {
   /** Shown in the legal documents. The apps show a "draft" notice until reviewedByLawyer is true. */
   companyName: string; companyAddress: string; governingLaw: string; disputeCourts: string; reviewedByLawyer: boolean;
 }
+/** How often we contact people beyond what they asked for. Marketing email also needs their consent. */
+export interface EngagementSettings {
+  marketingEmailsPerWeek: number;
+  matchPushesPerWeek: number;
+  /** A business must score at least this (0 to 100) to trigger a "good match" push. */
+  matchMinScore: number;
+}
+
 export interface ComplianceSettings {
   requirePermitForActivation: boolean;
   showPermitStatusPublicly: boolean;
@@ -80,6 +88,7 @@ const DEFAULTS = {
   content_checks: { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false } as ContentCheckSettings,
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
   matching: { aiBriefReading: false } as MatchingSettings,
+  engagement: { marketingEmailsPerWeek: 2, matchPushesPerWeek: 3, matchMinScore: 70 } as EngagementSettings,
   assistant: { aiAnswers: false } as AssistantSettings,
   compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true, idDocumentRetentionDays: 30 } as ComplianceSettings,
 };

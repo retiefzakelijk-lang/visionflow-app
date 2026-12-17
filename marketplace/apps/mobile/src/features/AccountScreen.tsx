@@ -98,6 +98,7 @@ export function AccountScreen() {
       <Section title="Activity">
         <Card padded={false}>
           <ListRow icon={MessageSquare} label="Messages" onPress={() => router.push('/messages')} />
+          <ListRow icon={Bell} label="Notifications" detail="Push and email choices" onPress={() => router.push('/notification-settings')} />
           <ListRow icon={Bell} label="Notifications" onPress={() => router.push('/notifications')} />
           <ListRow icon={LifeBuoy} label="Support tickets" onPress={() => router.push('/support')} />
           <ListRow icon={HelpCircle} label="Help centre" onPress={() => router.push('/help')} />

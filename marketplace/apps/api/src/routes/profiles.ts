@@ -15,6 +15,7 @@ import {
 import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { checkUnsubscribeToken } from '../services/engagement';
 import { payoutOnboarding } from '../services/payments';
 import {
   businessProfileDTO,
@@ -362,6 +363,14 @@ export async function profileRoutes(app: FastifyInstance) {
     const row = await ctx.db.sql.maybe<{ push: Record<string, boolean>; email: Record<string, boolean> }>(`SELECT push, email FROM notification_preferences WHERE user_id=$1`, [user.id]);
     const u = await ctx.db.sql.one<{ marketing_consent: boolean }>(`SELECT marketing_consent FROM users WHERE id=$1`, [user.id]);
     return { push: row?.push ?? {}, email: row?.email ?? {}, marketing: u.marketing_consent };
+  });
+
+  /** Opened from the link in a marketing email. No sign-in; the link is signed. */
+  app.get('/unsubscribe', async (req, reply) => {
+    const q = z.object({ u: z.string().uuid(), t: z.string().min(32).max(128) }).safeParse(req.query);
+    if (!q.success || !checkUnsubscribeToken(ctx, q.data.u, q.data.t)) return reply.status(400).type('text/plain').send('This link is not valid.');
+    await ctx.db.sql.exec(`UPDATE users SET marketing_consent=false WHERE id=$1`, [q.data.u]);
+    return reply.type('text/plain').send('You are unsubscribed from product news. You will still get messages about your account and deals.');
   });
 
   app.delete('/me/push-tokens', async (req, reply) => {

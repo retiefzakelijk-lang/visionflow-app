@@ -23,7 +23,7 @@ export default function Register() {
   const router = useRouter();
   const { acceptSession } = useAuth();
   const [formError, setFormError] = useState<string | null>(null);
-  const { control, handleSubmit, setError, formState } = useForm<FormIn, unknown, FormOut>({
+  const { control, handleSubmit, setError, setValue, formState } = useForm<FormIn, unknown, FormOut>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
       role,
@@ -145,23 +145,19 @@ export default function Register() {
           />
         </View>
       </Row>
+      {/* One tick covers the Terms, the Privacy Notice and the rules for this account type. */}
       <Controller
         control={control}
         name="acceptTerms"
         render={({ field, fieldState }) => (
-          <Checkbox checked={!!field.value} onChange={field.onChange} label="I have read and accept the Terms of Service and the Privacy Policy" error={fieldState.error?.message} />
-        )}
-      />
-      <Controller
-        control={control}
-        name="acceptRules"
-        render={({ field, fieldState }) => (
           <Checkbox
             checked={!!field.value}
-            onChange={field.onChange}
-            label={role === 'creator' ? 'I have read and accept the Creator Rules' : 'I have read and accept the Business Rules'}
-            description="These set out what you must deliver, what is not allowed, and how disputes are handled."
-            error={fieldState.error?.message}
+            onChange={(on) => {
+              field.onChange(on);
+              setValue('acceptRules', on as never, { shouldValidate: true });
+            }}
+            label={`I have read and accept the Terms of Service, the Privacy Policy and the ${role === 'creator' ? 'Creator' : 'Business'} Rules`}
+            error={fieldState.error?.message ?? formState.errors.acceptRules?.message}
           />
         )}
       />

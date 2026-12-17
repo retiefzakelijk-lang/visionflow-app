@@ -10,6 +10,7 @@ import { expireIfNeeded } from './services/offers';
 import { dealParties, logActivity } from './services/deals';
 import { notify } from './services/notifications';
 import { audit } from './lib/audit';
+import { runEngagementOnce } from './services/engagement';
 import { purgeIdDocuments } from './services/legal';
 
 export async function runJobsOnce(ctx: AppContext) {
@@ -61,5 +62,10 @@ export function startJobs(ctx: AppContext): () => void {
       running = false;
     }
   }, 60_000);
-  return () => clearInterval(timer);
+  // Good-match pushes and marketing email: checked every 30 minutes, limited per person per week.
+  const engagement = setInterval(() => void runEngagementOnce(ctx).catch((e) => ctx.log.error(String(e))), 30 * 60_000);
+  return () => {
+    clearInterval(timer);
+    clearInterval(engagement);
+  };
 }

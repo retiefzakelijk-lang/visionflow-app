@@ -35,6 +35,12 @@
         {
           "photosPermission": "Choose photos and videos to upload as portfolio items, deal content and evidence."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0f1b33"
+        }
       ]
     ],
     "experiments": {

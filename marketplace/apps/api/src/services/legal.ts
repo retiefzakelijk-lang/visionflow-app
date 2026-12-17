@@ -13,6 +13,7 @@ import type { Sql } from '../db';
 import { audit } from '../lib/audit';
 import { decideIdentity } from '../providers/identity-check';
 import { compareLicence, decideLicence, type AutoDecision } from '../providers/licence-check';
+import { compareDocument } from '../providers/licence-reader';
 import { AppError, badRequest, conflict } from '../lib/errors';
 import { iso } from '../lib/format';
 import { notify } from './notifications';
@@ -206,7 +207,7 @@ export async function legalReviewView(ctx: AppContext, sql: Sql, userId: string,
  * business can always ask for a person to review a rejection.
  */
 export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string): Promise<'verified' | 'rejected' | 'staff'> {
-  if (!ctx.licenceCheck.available) return 'staff';
+  if (!ctx.licenceCheck.available) return readLicenceFile(ctx, businessId);
   const sql = ctx.db.sql;
   const b = await sql.one<{ owner_user_id: string; legal_name: string; trade_licence_number: string; licence_authority: string; licence_expires_on: Date | string }>(
     `SELECT owner_user_id, legal_name, trade_licence_number, licence_authority, licence_expires_on FROM business_profiles WHERE id=$1`,
@@ -243,6 +244,49 @@ export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string)
     await audit(tx, system, `business.auto_check.${decision === 'approve' ? 'verified' : 'rejected'}`, 'business_profile', businessId, { provider: ctx.licenceCheck.name, issues });
   });
   return decision === 'approve' ? 'verified' : 'rejected';
+}
+
+/**
+ * No registry lookup is connected, so the uploaded licence file is read and compared with what the
+ * business typed. A mismatch is rejected with feedback. A file that agrees still goes to staff,
+ * because a reading cannot prove the licence is genuine or active; staff then only check that.
+ */
+async function readLicenceFile(ctx: AppContext, businessId: string): Promise<'rejected' | 'staff'> {
+  const sql = ctx.db.sql;
+  const system = { id: null, role: 'system' };
+  if (!ctx.licenceReader) return 'staff';
+  const b = await sql.one<{ owner_user_id: string; legal_name: string; trade_licence_number: string; licence_expires_on: Date | string }>(
+    `SELECT owner_user_id, legal_name, trade_licence_number, licence_expires_on FROM business_profiles WHERE id=$1`,
+    [businessId],
+  );
+  const doc = await sql.maybe<{ storage_key: string; mime_type: string }>(
+    `SELECT u.storage_key, u.mime_type FROM verification_documents d JOIN uploads u ON u.id=d.upload_id WHERE d.user_id=$1 AND d.kind='trade_licence' AND u.status='uploaded' ORDER BY d.created_at DESC LIMIT 1`,
+    [b.owner_user_id],
+  );
+  if (!doc) return 'staff';
+  let issues: string[];
+  let feedback: string[];
+  try {
+    const chunks: Buffer[] = [];
+    for await (const c of await ctx.storage.get(doc.storage_key)) chunks.push(Buffer.from(c as Buffer));
+    const read = await ctx.licenceReader.read({ bytes: Buffer.concat(chunks), mime: doc.mime_type });
+    ({ issues, feedback } = compareDocument({ legalName: b.legal_name, licenceNumber: b.trade_licence_number, expiresOn: day(b.licence_expires_on)! }, read));
+  } catch {
+    await audit(sql, system, 'business.auto_check.needs_staff', 'business_profile', businessId, { provider: 'licence_reader', issues: ['reader_unavailable'] });
+    return 'staff';
+  }
+  if (!issues.length) {
+    await audit(sql, system, 'business.auto_check.needs_staff', 'business_profile', businessId, { provider: 'licence_reader', issues: ['file_matches_details'] });
+    return 'staff';
+  }
+  await ctx.db.tx(async (tx) => {
+    const moved = await tx.exec(`UPDATE business_profiles SET verification_status='rejected', review_note=$2 WHERE id=$1 AND verification_status='pending'`, [businessId, feedback.join(' ')]);
+    if (!moved) return;
+    await tx.exec(`UPDATE verification_documents SET status='rejected' WHERE user_id=$1 AND kind='trade_licence' AND status='pending'`, [b.owner_user_id]);
+    await notify(ctx, tx, b.owner_user_id, 'legal_reviewed', {});
+    await audit(tx, system, 'business.auto_check.rejected', 'business_profile', businessId, { provider: 'licence_reader', issues });
+  });
+  return 'rejected';
 }
 
 /**
