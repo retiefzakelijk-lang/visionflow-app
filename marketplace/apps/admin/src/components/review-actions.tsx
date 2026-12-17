@@ -210,3 +210,40 @@ export function UserStatusActions({ userId, name, status }: { userId: string; na
     </div>
   );
 }
+
+export function LegalReviewActions({ type, id, name }: { type: 'business' | 'creator'; id: string; name: string }) {
+  const path = type === 'business' ? `/v1/admin/businesses/${id}/review` : `/v1/admin/creators/${id}/identity-review`;
+  const common = { path, permission: 'users.review' as const, small: true };
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      <ConfirmAction
+        {...common}
+        label="Verify"
+        icon="approve"
+        variant="primary"
+        title={`Verify ${name}`}
+        consequence={
+          type === 'business'
+            ? 'The business is marked verified and can pay for deals. Only verify after checking the licence number, name and expiry date against the licence copy and the issuing authority.'
+            : 'The creator is marked identity-verified and can be paid. Only verify after checking the name and date of birth against the ID.'
+        }
+        confirmLabel="Mark verified"
+        body={{ decision: 'approve' }}
+        reason="optional"
+        successMessage="Verified"
+      />
+      <ConfirmAction
+        {...common}
+        label="Reject"
+        icon="reject"
+        variant="danger"
+        title={`Reject details for ${name}`}
+        consequence="The details are rejected. Your reason is shown to them so they can fix it and submit again."
+        confirmLabel="Reject"
+        body={{ decision: 'reject' }}
+        reasonLabel="What needs to change?"
+        successMessage="Rejected"
+      />
+    </div>
+  );
+}

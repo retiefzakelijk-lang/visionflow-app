@@ -6,35 +6,51 @@ import { Banner, Button, MoneyRow, Skeleton, Text } from '@/components';
 import { errorMessage } from '@/api/errors';
 import { space } from '@/theme';
 
-/** Displays a server-computed FeeQuote. Never calculates fees on the client. */
+/**
+ * Displays a server-computed FeeQuote. Never calculates fees on the client.
+ * Three lines at most in the common case: the price, the fee inside it, and what the creator gets.
+ */
 export function QuoteBreakdown({ quote, viewer, context }: { quote: FeeQuote; viewer: 'business' | 'creator'; context: 'offer' | 'checkout' }) {
   const pct = formatBps(quote.commissionBps);
+  const feeWaived = quote.creatorFeeDiscount > 0 && quote.creatorFee === 0;
+  const feeNote = feeWaived ? 'Waived by a promotion' : 'Included in the price';
   if (viewer === 'creator') {
     return (
       <View>
-        <MoneyRow label="Agreed price" amount={quote.dealPrice} />
-        {quote.creatorFeeGross > 0 ? <MoneyRow label={`Platform fee (${pct})`} amount={quote.creatorFeeGross} deduction note="Deducted from your payout" /> : null}
-        {quote.creatorFeeDiscount > 0 ? <MoneyRow label="Promotion: fee waived" amount={quote.creatorFeeDiscount} negative /> : null}
-        <MoneyRow label="You receive" amount={quote.creatorPayout} emphasis note="Before any payment-provider or bank charges" />
+        <MoneyRow label="Agreed price" amount={quote.dealPrice} note="What the business pays" />
+        {quote.creatorFeeGross > 0 ? (
+          <MoneyRow label={`Platform fee (${pct})`} amount={quote.creatorFee} deduction note={feeNote} />
+        ) : null}
+        <MoneyRow label="You receive" amount={quote.creatorPayout} emphasis />
         <Text variant="small" muted style={{ marginTop: space.xs }}>
-          {FEE_MODE_EXPLANATIONS[quote.feeMode].creator}
+          {FEE_MODE_EXPLANATIONS[quote.feeMode].creator} Bank or payment-provider charges, if any, are shown before you cash out.
         </Text>
       </View>
     );
   }
+  const added = quote.businessFee + (quote.tax?.amount ?? 0) > 0;
   return (
     <View>
-      <MoneyRow label="Creator deal price" amount={quote.dealPrice} />
-      {quote.businessFeeGross > 0 ? <MoneyRow label={`Platform fee (${pct})`} amount={quote.businessFeeGross} /> : null}
-      {quote.businessFeeDiscount > 0 ? <MoneyRow label="Promotion: fee waived" amount={quote.businessFeeDiscount} negative /> : null}
-      {quote.tax ? <MoneyRow label={`${quote.tax.label} (${formatBps(quote.tax.rateBps)})`} amount={quote.tax.amount} /> : null}
+      {added ? (
+        <>
+          <MoneyRow label="Agreed price" amount={quote.dealPrice} />
+          {quote.businessFeeGross > 0 ? <MoneyRow label={`Platform fee (${pct})`} amount={quote.businessFeeGross} /> : null}
+          {quote.businessFeeDiscount > 0 ? <MoneyRow label="Promotion: fee waived" amount={quote.businessFeeDiscount} negative /> : null}
+          {quote.tax ? <MoneyRow label={`${quote.tax.label} (${formatBps(quote.tax.rateBps)})`} amount={quote.tax.amount} /> : null}
+        </>
+      ) : null}
       <MoneyRow
-        label={context === 'checkout' ? 'Total to pay now' : 'Total you pay if accepted'}
+        label={context === 'checkout' ? 'You pay now' : 'You pay if accepted'}
         amount={quote.businessTotal}
-        emphasis
+        emphasis={added}
+        strong
+        note={added ? undefined : 'The agreed price. Nothing is added.'}
       />
-      {quote.creatorFee > 0 ? (
-        <MoneyRow label="Creator's platform fee" amount={quote.creatorFee} muted note="Deducted from the creator's payout, not added to your total" />
+      {quote.creatorFeeGross > 0 ? (
+        <>
+          <MoneyRow label={`Platform fee (${pct})`} amount={quote.creatorFee} muted note={feeNote} />
+          <MoneyRow label="Creator receives" amount={quote.creatorPayout} muted />
+        </>
       ) : null}
       <Text variant="small" muted style={{ marginTop: space.xs }}>
         {FEE_MODE_EXPLANATIONS[quote.feeMode].business}

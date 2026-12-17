@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth/password';
 import { newTotpSecret, totpAt } from '../src/auth/totp';
 import { migrate } from '../src/scripts/migrate';
 import { MockPaymentProvider } from '../src/providers/payments/mock';
-import type { AuthSession, DealDetailDTO, OfferTermsInput } from '@cm/shared';
+import type { AuthSession, DealDetailDTO, LegalProfileDTO, OfferTermsInput } from '@cm/shared';
 
 let migrated = false;
 
@@ -102,7 +102,7 @@ export async function upload(app: FastifyInstance, token: string, purpose: strin
   return { uploadId: ticket.uploadId, status: res.statusCode, body: res.json() };
 }
 
-export async function createBusiness(app: FastifyInstance) {
+export async function createBusiness(app: FastifyInstance, opts: { legal?: 'none' | 'submitted' | 'verified' } = {}) {
   const u = await register(app, 'business');
   await expectOk(
     call(app, 'PUT', '/v1/business/profile', u.token, {
@@ -118,7 +118,27 @@ export async function createBusiness(app: FastifyInstance) {
     call(app, 'PUT', '/v1/business/preferences', u.token, { marketingGoal: 'awareness', preferredCategories: ['food'], preferredPlatforms: ['instagram'] }),
   );
   const me = await expectOk(call<{ business: { id: string } }>(app, 'GET', '/v1/me', u.token));
+  if (opts.legal !== 'none') {
+    await expectOk(submitBusinessLegal(app, u.token));
+    // Staff approval is exercised through the API in legal.test.ts; here it is set directly.
+    if (opts.legal !== 'submitted') await app.ctx.db.sql.exec(`UPDATE business_profiles SET verification_status='verified', status='active' WHERE id=$1`, [me.business.id]);
+  }
   return { ...u, businessId: me.business.id };
+}
+
+export async function submitBusinessLegal(app: FastifyInstance, token: string, over: Record<string, unknown> = {}) {
+  const licence = await upload(app, token, 'verification_document');
+  return call<LegalProfileDTO>(app, 'PUT', '/v1/business/legal', token, {
+    legalName: 'Test Trading LLC', tradeLicenceNumber: 'CN-1234567', licenceAuthority: 'Dubai Department of Economy and Tourism',
+    licenceExpiresOn: new Date(Date.now() + 200 * 86400_000).toISOString().slice(0, 10), signatoryName: 'Test Owner', licenceUploadId: licence.uploadId, ...over,
+  });
+}
+
+export async function submitCreatorLegal(app: FastifyInstance, token: string, over: Record<string, unknown> = {}) {
+  const id = await upload(app, token, 'verification_document');
+  return call<LegalProfileDTO>(app, 'PUT', '/v1/creator/legal', token, {
+    legalName: 'Test Creator', dateOfBirth: '1996-04-12', residency: 'resident', idType: 'emirates_id', idUploadId: id.uploadId, ...over,
+  });
 }
 
 export async function createAdmin(app: FastifyInstance, permissions: string[] = ['finance.refund', 'finance.payout', 'settings.manage'], role: 'admin' | 'support' = 'admin') {
@@ -132,7 +152,7 @@ export async function createAdmin(app: FastifyInstance, permissions: string[] = 
   return { token: s.accessToken, email, secret, userId: s.user.id };
 }
 
-export async function createCreator(app: FastifyInstance, admin: { token: string }, opts: { price?: number; deliveryMode?: 'posted' | 'ugc_only'; revisions?: number; payoutReady?: boolean } = {}) {
+export async function createCreator(app: FastifyInstance, admin: { token: string }, opts: { price?: number; deliveryMode?: 'posted' | 'ugc_only'; revisions?: number; payoutReady?: boolean; legal?: 'none' | 'submitted' | 'verified' } = {}) {
   const u = await register(app, 'creator');
   await expectOk(
     call(app, 'PUT', '/v1/creator/profile', u.token, {
@@ -169,6 +189,10 @@ export async function createCreator(app: FastifyInstance, admin: { token: string
   );
   await expectOk(call(app, 'POST', '/v1/creator/submit', u.token));
   await expectOk(call(app, 'POST', `/v1/admin/creators/${profile.id}/review`, admin.token, { decision: 'approve' }));
+  if (opts.legal !== 'none') {
+    await expectOk(submitCreatorLegal(app, u.token));
+    if (opts.legal !== 'submitted') await expectOk(call(app, 'POST', `/v1/admin/creators/${profile.id}/identity-review`, admin.token, { decision: 'approve' }));
+  }
   if (opts.payoutReady !== false) {
     const link = await expectOk(call<{ url: string }>(app, 'POST', '/v1/creator/payout-onboarding', u.token));
     const ref = link.url.split('/').pop()!;

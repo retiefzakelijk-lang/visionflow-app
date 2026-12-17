@@ -34,7 +34,7 @@ describe('complete marketplace flow (posted deliverable)', () => {
 
     // 6: creator sees net payout and counters
     const creatorView = await getDeal(app, creator.token, deal.id);
-    expect(creatorView.activeOffer!.quote.creatorPayout).toBe(100000);
+    expect(creatorView.activeOffer!.quote.creatorPayout).toBe(92000);
     deal = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/counter`, creator.token, { offerVersionId: deal.activeOffer!.id, terms: terms({ packageId: creator.packageId, price: 120000 }) }));
     expect(deal.status).toBe('counter_offered');
 
@@ -45,8 +45,8 @@ describe('complete marketplace flow (posted deliverable)', () => {
     expect(deal.offerVersions.map((v) => v.status)).toEqual(['accepted', 'superseded']);
 
     // 8 & 9: sandbox checkout, confirmed only by the verified webhook
-    const checkout = await expectOk(call<{ quote: { businessTotal: number; businessFee: number; creatorPayout: number } }>(app, 'GET', `/v1/deals/${deal.id}/checkout`, business.token));
-    expect(checkout.quote).toMatchObject({ businessFee: 9600, businessTotal: 129600, creatorPayout: 120000 });
+    const checkout = await expectOk(call<{ quote: { businessTotal: number; businessFee: number; creatorFee: number; creatorPayout: number } }>(app, 'GET', `/v1/deals/${deal.id}/checkout`, business.token));
+    expect(checkout.quote).toMatchObject({ businessFee: 0, creatorFee: 9600, businessTotal: 120000, creatorPayout: 110400 });
     await payDeal(app, business, deal.id);
     deal = await getDeal(app, business.token, deal.id);
     expect(deal.status).toBe('payment_funded');
@@ -104,14 +104,14 @@ describe('complete marketplace flow (posted deliverable)', () => {
     const ledger = await app.ctx.db.sql.many<{ account: string; direction: string; amount: number }>(`SELECT account, direction, amount FROM ledger_entries WHERE deal_id=$1 ORDER BY created_at`, [deal.id]);
     expect(ledger).toEqual(
       expect.arrayContaining([
-        { account: 'business_payment', direction: 'debit', amount: 129600 },
+        { account: 'business_payment', direction: 'debit', amount: 120000 },
         { account: 'platform_revenue', direction: 'credit', amount: 9600 },
-        { account: 'creator_payable', direction: 'credit', amount: 120000 },
-        { account: 'creator_paid', direction: 'credit', amount: 120000 },
+        { account: 'creator_payable', direction: 'credit', amount: 110400 },
+        { account: 'creator_paid', direction: 'credit', amount: 110400 },
       ]),
     );
     const earnings = await expectOk(call<{ paidAmount: number }>(app, 'GET', '/v1/earnings', creator.token));
-    expect(earnings.paidAmount).toBe(120000);
+    expect(earnings.paidAmount).toBe(110400);
 
     // ratings after completion
     await expectOk(call(app, 'POST', `/v1/deals/${deal.id}/rating`, business.token, { stars: 5, comment: 'Great work' }));

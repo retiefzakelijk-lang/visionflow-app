@@ -31,7 +31,7 @@ const LOCKOUT_THRESHOLD = 8;
  * token carries mfa=true only while that is within ADMIN_MFA_SESSION_HOURS; a refresh copies the
  * original time forward, so it can keep but never create or extend an MFA session.
  */
-async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfaVerifiedAt: Date | null, familyId: string = randomUUID(), ua?: string): Promise<AuthSession> {
+export async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfaVerifiedAt: Date | null, familyId: string = randomUUID(), ua?: string): Promise<AuthSession> {
   const mfa = !!mfaVerifiedAt && Date.now() - mfaVerifiedAt.getTime() < ctx.cfg.ADMIN_MFA_SESSION_HOURS * 3600_000;
   const { token, expiresAt } = await ctx.tokens.signAccess({ sub: userId, role, mfa });
   const refresh = newOpaqueToken();

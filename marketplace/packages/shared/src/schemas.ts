@@ -497,3 +497,45 @@ export const helpArticleSchema = z.object({
   body: trimmed(8000).min(20),
   published: z.boolean(),
 });
+
+// ---------- Legal details (sign-up verification) ----------
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
+/** UAE Tax Registration Number: 15 digits. Optional: only for VAT-registered parties. */
+const trn = z.string().trim().regex(/^\d{15}$/, 'A TRN has 15 digits').optional().nullable();
+
+export const businessLegalSchema = z.object({
+  legalName: trimmed(160).min(2, 'Enter the name on the trade licence'),
+  tradeLicenceNumber: trimmed(60).min(3, 'Enter the trade licence number'),
+  licenceAuthority: trimmed(120).min(2, 'Enter who issued the licence'),
+  licenceExpiresOn: isoDate,
+  signatoryName: trimmed(120).min(2, 'Enter the authorised signatory'),
+  signatoryRole: optionalText(80),
+  trn,
+  licenceUploadId: uuid,
+  signatoryIdUploadId: uuid.optional().nullable(),
+  vatCertificateUploadId: uuid.optional().nullable(),
+});
+export type BusinessLegalInput = z.input<typeof businessLegalSchema>;
+
+export const creatorLegalSchema = z.object({
+  legalName: trimmed(120).min(2, 'Enter your name as it appears on your ID'),
+  dateOfBirth: isoDate,
+  residency: z.enum(['resident', 'visitor']),
+  idType: z.enum(['emirates_id', 'passport', 'uae_pass']),
+  /** Not needed when idType is uae_pass and a verified UAE PASS account is linked. */
+  idUploadId: uuid.optional().nullable(),
+  licenceNumber: optionalText(60),
+  licenceAuthority: optionalText(120),
+  licenceExpiresOn: isoDate.optional().nullable(),
+  licenceUploadId: uuid.optional().nullable(),
+  trn,
+});
+export type CreatorLegalInput = z.input<typeof creatorLegalSchema>;
+
+/** Whole years between a date of birth (YYYY-MM-DD) and `now`. */
+export function ageOn(dateOfBirth: string, now: Date = new Date()): number {
+  const [y, m, d] = dateOfBirth.split('-').map(Number) as [number, number, number];
+  let age = now.getUTCFullYear() - y;
+  if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) age -= 1;
+  return age;
+}

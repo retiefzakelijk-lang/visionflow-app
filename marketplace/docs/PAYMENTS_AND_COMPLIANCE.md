@@ -42,12 +42,16 @@ authority**:
 
 ### Fee modes (default commission 8%, allowed range 5–10%)
 
+The default is that the fee is **included in the agreed price**: a business that agrees AED 750
+pays AED 750, the platform keeps 8% (AED 60) and the creator receives AED 690. Nothing is added
+at checkout. Migration `0006` sets this.
+
 Example agreed price: AED 1,200.00 (120,000 fils).
 
 | Mode | Business fee | Creator fee | Business pays | Creator receives | Platform revenue |
 | --- | --- | --- | --- | --- | --- |
-| `business_pays_fee` (default) | 96.00 | 0.00 | 1,296.00 | 1,200.00 | 96.00 |
-| `creator_pays_fee` | 0.00 | 96.00 | 1,200.00 | 1,104.00 | 96.00 |
+| `creator_pays_fee` (default: fee included in the price) | 0.00 | 96.00 | 1,200.00 | 1,104.00 | 96.00 |
+| `business_pays_fee` | 96.00 | 0.00 | 1,296.00 | 1,200.00 | 96.00 |
 | `split_fee` (50/50) | 48.00 | 48.00 | 1,248.00 | 1,152.00 | 96.00 |
 | `platform_absorbs_fee` | 0.00 | 0.00 | 1,200.00 | 1,200.00 | 0.00 |
 
@@ -128,7 +132,9 @@ Double-entry style postings in `ledger_entries`:
   - while a dispute or hold is active (`PAYOUT_FROZEN`);
   - when a posted deliverable has no confirmed live post (`LIVE_POST_REQUIRED`);
   - when there is no confirmed payment (`NOT_FUNDED`);
-  - when the creator's payout account is not enabled (`PAYOUT_ACCOUNT_NOT_READY`).
+  - when the creator's payout account is not enabled (`PAYOUT_ACCOUNT_NOT_READY`);
+  - when the creator's identity is not verified by staff (`IDENTITY_VERIFICATION_REQUIRED`,
+    `IDENTITY_VERIFICATION_PENDING`), while `compliance.requireCreatorIdentityForPayout` is on.
 - A failed payout returns the deal to `payout_pending`, from where it can be retried. Only one
   active payout per deal is possible (partial unique index).
 - **Creator cash out after a hold.** When the business approves content (or confirms the live
@@ -183,6 +189,12 @@ Double-entry style postings in `ledger_entries`:
 These are stored in `platform_settings` (`legal`, `compliance`) and feature flags, so they can
 change without a code change:
 
+- **Business verification.** A business must have its trade licence verified by staff before it
+  can pay (`BUSINESS_VERIFICATION_REQUIRED`, `BUSINESS_VERIFICATION_PENDING`,
+  `TRADE_LICENCE_EXPIRED`), while `compliance.requireBusinessVerificationToPay` is on.
+- **Creator identity and age.** Creators give their legal name, date of birth and an ID.
+  Under-age sign-ups are refused (`minimumCreatorAge`, default 18). See
+  `docs/UAE_LEGAL_REQUIREMENTS.md` for what is collected and why.
 - **UAE advertiser permit.** Creators can upload their permit for staff review. Whether a valid
   permit is required before a creator profile can be activated is a compliance setting
   (`compliance.requirePermitForActivation`, default off), not hard-coded. Confirm the current requirements with UAE counsel before launch.

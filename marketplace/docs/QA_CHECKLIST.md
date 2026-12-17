@@ -122,3 +122,16 @@ Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the m
   `payout.cash_out_requested`.
 - Open a dispute during the hold. Cash out is refused.
 - Change the hold days in Admin without a reason. The change is refused.
+
+## 7. Manual: fees, legal verification and UAE PASS
+
+- Agree a deal at AED 750. The business pays AED 750, the breakdown shows the 8% fee as included,
+  and the creator sees AED 690.
+- Register a new business. Paying is refused until the trade licence details are submitted and
+  staff verify them in Admin, Legal verification. An expired licence date is refused.
+- Register a new creator with a date of birth under 18. It is refused.
+- A creator whose identity is still being checked cannot cash out. After staff verify it, cash
+  out works.
+- Opening a document in Admin writes `verification_document.viewed` to the audit log.
+- With `UAEPASS_MODE=off`, no UAE PASS button shows and the verification screen says it is not
+  available yet.

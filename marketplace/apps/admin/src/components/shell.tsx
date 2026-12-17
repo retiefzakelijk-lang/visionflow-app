@@ -27,6 +27,7 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
       { href: '/users', label: 'All users', icon: Users, permission: 'users.review' },
       { href: '/businesses', label: 'Businesses', icon: Building2, permission: 'users.review' },
       { href: '/creators', label: 'Creators', icon: UserRound, permission: 'users.review' },
+      { href: '/verification', label: 'Legal verification', icon: FileBadge, permission: 'users.review' },
       { href: '/permits', label: 'Permit review', icon: FileBadge, permission: 'permits.review' },
     ],
   },

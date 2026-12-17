@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { EarningsDTO, MetricSource, StatsDTO } from '@cm/shared';
 import { nextStepLabel, type DealStatus } from '@cm/shared';
 import { iso, maskReference } from '../lib/format';
+import { quoteFor } from '../services/deals';
 import { payoutAccountStatus } from '../services/payments';
 import { getSetting } from '../services/settings';
 import { requireRole } from '../server';
@@ -107,10 +108,10 @@ export async function statsRoutes(app: FastifyInstance) {
   app.get('/earnings', async (req): Promise<EarningsDTO> => {
     const user = requireRole(req, 'creator');
     const rows = await ctx.db.sql.many<{
-      id: string; reference: string; status: DealStatus; business_name: string; agreed_price: number | null; updated_at: Date; payout_available_at: Date | null;
+      id: string; reference: string; status: DealStatus; business_name: string; business_id: string; creator_id: string; agreed_price: number | null; updated_at: Date; payout_available_at: Date | null;
       creator_fee: number | null; creator_payout: number | null; payout_status: string | null; payout_ref: string | null; payout_amount: number | null; paid: boolean;
     }>(
-      `SELECT d.id, d.reference, d.status, b.business_name, d.agreed_price, d.updated_at, d.payout_available_at,
+      `SELECT d.id, d.reference, d.status, d.business_id, d.creator_id, b.business_name, d.agreed_price, d.updated_at, d.payout_available_at,
               fc.creator_fee, fc.creator_payout, po.status AS payout_status, po.provider_reference AS payout_ref, po.amount AS payout_amount,
               (p.id IS NOT NULL) AS paid
          FROM deals d JOIN business_profiles b ON b.id=d.business_id
@@ -127,8 +128,17 @@ export async function statsRoutes(app: FastifyInstance) {
     let available = 0;
     let processing = 0;
     let paid = 0;
+    // Deals not paid yet have no fee snapshot: show the current server quote, not the gross price.
+    const estimates = new Map<string, { fee: number; net: number }>();
+    for (const r of rows) {
+      if (r.creator_payout === null && r.agreed_price) {
+        const q = await quoteFor(ctx.db.sql, r, r.agreed_price);
+        estimates.set(r.id, { fee: q.creatorFee, net: q.creatorPayout });
+      }
+    }
     const transactions: EarningsDTO['transactions'] = rows.map((r) => {
-      const net = r.creator_payout ?? r.agreed_price ?? 0;
+      const est = estimates.get(r.id);
+      const net = r.creator_payout ?? est?.net ?? 0;
       let status: EarningsDTO['transactions'][number]['status'];
       if (!r.paid) status = 'awaiting_payment';
       else if (r.payout_status === 'paid') status = 'paid';
@@ -142,16 +152,14 @@ export async function statsRoutes(app: FastifyInstance) {
       if (status === 'paid') paid += r.payout_amount ?? net;
       else if (status === 'payout_processing') processing += net;
       else if (canCashOut) available += net;
-      else if (r.paid) {
-        pending += net;
-        if (availableAt) onHold += net;
-      }
+      else if (availableAt) onHold += net;
+      else if (r.paid) pending += net;
       return {
         dealId: r.id,
         dealReference: r.reference,
         businessName: r.business_name,
         grossAmount: r.agreed_price ?? 0,
-        platformFee: r.creator_fee ?? 0,
+        platformFee: r.creator_fee ?? est?.fee ?? 0,
         otherDeductions: 0,
         netPayout: net,
         status,

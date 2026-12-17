@@ -3,8 +3,9 @@ import { CURRENCY } from './constants';
 
 /**
  * Fee policy. Exactly ONE mode is active at a time (configured in platform_settings by an admin).
+ *  - creator_pays_fee:     DEFAULT. The fee is included in the deal price: the business pays the
+ *                          deal price and the creator receives the price minus the fee.
  *  - business_pays_fee:    business pays deal price + platform fee; creator receives full deal price.
- *  - creator_pays_fee:     business pays deal price; fee deducted from creator payout.
  *  - split_fee:            fee divided by `splitBusinessShareBps` (business) / remainder (creator).
  *  - platform_absorbs_fee: nobody pays a fee (free tier / promotional waiver for everyone).
  */
@@ -39,7 +40,7 @@ export interface FeeSettings {
 }
 
 export const DEFAULT_FEE_SETTINGS: FeeSettings = {
-  mode: 'business_pays_fee',
+  mode: 'creator_pays_fee',
   commissionBps: 800,
   splitBusinessShareBps: 5000,
   minCommissionBps: 500,
@@ -180,8 +181,8 @@ export const FEE_MODE_EXPLANATIONS: Record<FeeMode, { business: string; creator:
     creator: 'You receive the full agreed price. The business pays the platform fee.',
   },
   creator_pays_fee: {
-    business: 'You pay the agreed price. No platform fee is added for you.',
-    creator: 'The platform fee is deducted from the agreed price.',
+    business: 'You pay the agreed price. The platform fee is included in it, and nothing is added at checkout.',
+    creator: 'The platform fee is included in the agreed price. You receive the rest.',
   },
   split_fee: {
     business: 'The platform fee is shared between you and the creator.',

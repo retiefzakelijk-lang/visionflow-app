@@ -26,6 +26,7 @@ import { dealParties, loadDealForUser, lockDeal, logActivity, transitionDeal, ty
 import { notify } from './notifications';
 import { assertCanTransact } from './offers';
 import { dealPromotion } from './promotions';
+import { assertBusinessCanPay, assertCreatorCanBePaid } from './legal';
 import { getFeeSettings, getSetting } from './settings';
 
 export interface PaymentRow {
@@ -137,6 +138,7 @@ export async function createCheckoutSession(
     if (actor.role !== 'business') throw forbidden('Only the business on this deal can pay');
     const biz = await sql.one<{ status: string }>(`SELECT status FROM business_profiles WHERE id=$1`, [deal.business_id]);
     if (biz.status === 'suspended' || biz.status === 'restricted') throw forbidden('Your business account is restricted');
+    await assertBusinessCanPay(sql, deal.business_id);
 
     const paid = await sql.maybe(`SELECT 1 FROM payments WHERE deal_id=$1 AND status = ANY($2)`, [deal.id, SUCCESS_STATUSES]);
     if (paid) throw conflict('ALREADY_PAID', 'This deal has already been paid.');
@@ -501,6 +503,7 @@ async function createPayout(ctx: AppContext, initiator: AuthUser, kind: 'admin' 
     if (isPayoutFrozen(deal.status)) throw conflict('PAYOUT_FROZEN', 'Payouts are frozen while a dispute or hold is active');
     const dispute = await sql.maybe(`SELECT 1 FROM disputes WHERE deal_id=$1 AND status<>'resolved'`, [deal.id]);
     if (dispute) throw conflict('PAYOUT_FROZEN', 'Payouts are frozen while a dispute is open');
+    await assertCreatorCanBePaid(sql, deal.creator_id);
     if (deal.status === 'content_approved' && deal.delivery_mode === 'posted') {
       throw conflict('LIVE_POST_REQUIRED', 'This deal requires a confirmed live post before payout');
     }

@@ -15,6 +15,11 @@ export interface ComplianceSettings {
   requirePermitForActivation: boolean;
   showPermitStatusPublicly: boolean;
   requireBusinessReviewBeforeOffers: boolean;
+  /** A business must have its trade licence verified by staff before it can pay for a deal. */
+  requireBusinessVerificationToPay: boolean;
+  /** A creator must have their identity verified by staff before a payout can start. */
+  requireCreatorIdentityForPayout: boolean;
+  minimumCreatorAge: number;
 }
 
 export interface ContentCheckSettings {
@@ -51,7 +56,7 @@ const DEFAULTS = {
   } as LegalSettings,
   content_checks: { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false } as ContentCheckSettings,
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
-  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false } as ComplianceSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18 } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
 

@@ -61,6 +61,20 @@ pnpm --filter @cm/api db:reset   # local only: drop, migrate, seed demo data
   - New settings `content_checks` and `payout_release`.
   - New notification templates `content_declined` and `cash_out_available`.
 
+**Legal verification (migration `0007_legal_verification_and_uae_pass`):**
+- `business_profiles` gains `legal_name`, `licence_authority`, `licence_expires_on`,
+  `signatory_name`, `signatory_role`, `trn`, `legal_submitted_at`.
+- `creator_profiles` gains `date_of_birth`, `residency`, `id_type`, `licence_*`, `trn`,
+  `identity_status` (set to `verified` only by staff) and its review fields.
+- `verification_documents.kind` gains `signatory_id`, `vat_certificate`, `freelance_licence`.
+- `users` gains `uaepass_uuid` (unique), `uaepass_user_type`, `uaepass_full_name`,
+  `uaepass_linked_at`. The Emirates ID number is never stored.
+- `oauth_states`: one-time state and ticket hashes for the UAE PASS redirect.
+- `compliance` setting gains `requireBusinessVerificationToPay`,
+  `requireCreatorIdentityForPayout` and `minimumCreatorAge`.
+
+Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fee`.
+
 **Messaging and safety:** `conversations`, `messages`, `conversation_reads`, `reports`,
 `user_blocks`.
 

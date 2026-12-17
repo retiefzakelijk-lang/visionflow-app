@@ -33,6 +33,17 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).optional(),
   /** Optional, server only. Enables AI advisory notes for reviewers when the admin also turns them on. */
   ANTHROPIC_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
+  /**
+   * UAE PASS sign-in. Off until the platform has been onboarded by UAE PASS and issued credentials.
+   * staging = stg-id.uaepass.ae (test accounts only), production = id.uaepass.ae.
+   */
+  UAEPASS_MODE: z.enum(['off', 'staging', 'production']).default('off'),
+  UAEPASS_CLIENT_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  UAEPASS_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  /** Must match the redirect URL registered with UAE PASS. Defaults to PUBLIC_API_URL + /v1/auth/uaepass/callback. */
+  UAEPASS_REDIRECT_URI: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+  /** Where the browser is sent after the callback so the app can finish sign-in. */
+  UAEPASS_APP_RETURN_URL: z.string().default('creatormarketplace://uaepass'),
   RUN_JOBS: z
     .enum(['true', 'false'])
     .default('true')
@@ -54,6 +65,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (cfg.PAYMENT_PROVIDER === 'mock' && !cfg.MOCK_PAYMENT_WEBHOOK_SECRET) {
     throw new Error('MOCK_PAYMENT_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=mock');
+  }
+  if (cfg.UAEPASS_MODE !== 'off' && (!cfg.UAEPASS_CLIENT_ID || !cfg.UAEPASS_CLIENT_SECRET)) {
+    throw new Error('UAEPASS_CLIENT_ID and UAEPASS_CLIENT_SECRET are required when UAEPASS_MODE is not "off"');
+  }
+  if (cfg.NODE_ENV === 'production' && cfg.UAEPASS_MODE === 'staging') {
+    throw new Error('UAE PASS staging must not be used in production');
   }
   if (cfg.NODE_ENV === 'production' && !cfg.ADMIN_MFA_REQUIRED) {
     throw new Error('ADMIN_MFA_REQUIRED cannot be disabled in production');

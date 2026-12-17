@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { useAuth } from '@/auth/AuthProvider';
 import { Banner, Button, Field, Screen, Text } from '@/components';
 import { applyApiErrors } from '@/features/forms';
+import { UaePassButton } from '@/features/legal/UaePassButton';
 import { PasswordField } from '@/features/PasswordField';
 import { homeRouteFor } from '@/lib/routing';
 import { colors, space } from '@/theme';
@@ -37,7 +38,14 @@ export default function SignIn() {
   });
 
   return (
-    <Screen footer={<Button label="Log in" onPress={onSubmit} loading={formState.isSubmitting} testID="sign-in-submit" />}>
+    <Screen
+      footer={
+        <View style={{ gap: space.sm }}>
+          <Button label="Log in" onPress={onSubmit} loading={formState.isSubmitting} testID="sign-in-submit" />
+          <UaePassButton onError={setFormError} />
+        </View>
+      }
+    >
       <View style={{ gap: space.xs }}>
         <Text variant="display" accessibilityRole="header">
           Welcome back

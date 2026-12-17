@@ -67,7 +67,7 @@ describe('payment confirmation', () => {
     const { business, deal } = await freshDeal();
     const s = await payDeal(app, business, deal.id, 'cancelled');
     const ev = mock(app).buildEvent('payment.succeeded', s.providerReference, { amount: s.total, currency: 'AED' });
-    const forged = await webhook(ev.body, { ...ev.headers, 'x-sandbox-signature': ev.headers['x-sandbox-signature']!.replace(/v1=./, 'v1=0') });
+    const forged = await webhook(ev.body, { ...ev.headers, 'x-sandbox-signature': ev.headers['x-sandbox-signature']!.replace(/v1=(.)/, (_m, c: string) => `v1=${c === '0' ? '1' : '0'}`) });
     expect(forged.statusCode).toBe(400);
     const missing = await webhook(ev.body, { 'content-type': 'application/json' });
     expect(missing.statusCode).toBe(400);
@@ -120,7 +120,7 @@ describe('payment confirmation', () => {
     const { business, deal } = await freshDeal();
     await payDeal(app, business, deal.id);
     const r = await call<{ error: { code: string } }>(app, 'GET', `/v1/deals/${deal.id}/checkout`, business.token);
-    const r2 = await call<{ error: { code: string } }>(app, 'POST', `/v1/deals/${deal.id}/checkout`, business.token, { expectedTotal: 129600, agreeToTerms: true, idempotencyKey: randomUUID() });
+    const r2 = await call<{ error: { code: string } }>(app, 'POST', `/v1/deals/${deal.id}/checkout`, business.token, { expectedTotal: 120000, agreeToTerms: true, idempotencyKey: randomUUID() });
     expect([r.status, r2.status]).toContain(409);
   });
 });

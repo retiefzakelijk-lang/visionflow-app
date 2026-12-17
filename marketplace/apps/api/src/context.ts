@@ -8,6 +8,7 @@ import type { PushProvider } from './providers/push';
 import type { UrlSigner } from './lib/signed-urls';
 import type { ContentAdvisor, SpellChecker } from './providers/content-review';
 import type { SocialVerificationProvider } from './providers/social';
+import type { UaePassProvider } from './providers/uaepass';
 
 export interface AppContext {
   cfg: Config;
@@ -21,6 +22,7 @@ export interface AppContext {
   spell: SpellChecker;
   contentAdvisor: ContentAdvisor;
   socialVerification: SocialVerificationProvider;
+  uaePass: UaePassProvider;
   log: { info: (m: string) => void; warn: (m: string) => void; error: (m: string | object) => void };
 }
 

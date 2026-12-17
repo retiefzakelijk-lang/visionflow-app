@@ -14,6 +14,7 @@ export function MoneyRow({
   negative,
   deduction,
   muted,
+  strong,
 }: {
   label: string;
   amount: number;
@@ -23,12 +24,14 @@ export function MoneyRow({
   /** Shown with a minus sign (e.g. a fee deducted from a payout). */
   deduction?: boolean;
   muted?: boolean;
+  /** Large amount without the divider line (the headline row of a breakdown). */
+  strong?: boolean;
 }) {
   const text = `${(negative || deduction) && amount > 0 ? '− ' : ''}${formatAED(amount)}`;
   return (
     <View style={[styles.row, emphasis && styles.emphasis]} accessible accessibilityLabel={`${label}: ${text}`}>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text variant={emphasis ? 'bodyStrong' : 'body'} muted={muted}>
+        <Text variant={emphasis || strong ? 'bodyStrong' : 'body'} muted={muted}>
           {label}
         </Text>
         {note ? (
@@ -37,7 +40,7 @@ export function MoneyRow({
           </Text>
         ) : null}
       </View>
-      <Text variant={emphasis ? 'heading' : 'bodyStrong'} color={muted ? colors.textSecondary : negative ? colors.success : colors.textPrimary}>
+      <Text variant={emphasis || strong ? 'heading' : 'bodyStrong'} color={muted ? colors.textSecondary : negative ? colors.success : colors.textPrimary}>
         {text}
       </Text>
     </View>

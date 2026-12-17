@@ -424,26 +424,31 @@ describe('promotions', () => {
   it('applies only to enrolled participants on their side, and stops when the promotion ends', async () => {
     const now = Date.now();
     const promo = await expectOk(call<{ id: string }>(app, 'POST', '/v1/admin/promotions', admin.token, {
-      name: 'Launch offer for businesses', side: 'business', maxParticipants: 1, maxDealsPerParticipant: 1,
+      name: 'Launch offer for creators', side: 'creator', maxParticipants: 1, maxDealsPerParticipant: 1,
       startsAt: new Date(now - 60_000).toISOString(), endsAt: new Date(now + 86400_000).toISOString(), active: true,
     }));
-    const first = await createBusiness(app); // enrols (slot 1 of 1)
-    const second = await createBusiness(app); // no slot left
-    const creator = await createCreator(app, admin);
-    const d1 = await agreedDeal(app, first, creator);
-    const d2 = await agreedDeal(app, second, creator);
-    const q1 = await expectOk(call<{ quote: { businessFee: number; creatorPayout: number } }>(app, 'GET', `/v1/deals/${d1.id}/checkout`, first.token));
-    const q2 = await expectOk(call<{ quote: { businessFee: number } }>(app, 'GET', `/v1/deals/${d2.id}/checkout`, second.token));
-    expect(q1.quote.businessFee).toBe(0);
+    const business = await createBusiness(app);
+    const first = await createCreator(app, admin); // enrols on approval (slot 1 of 1)
+    const second = await createCreator(app, admin); // no slot left
+    const d1 = await agreedDeal(app, business, first);
+    const d2 = await agreedDeal(app, business, second);
+    type Q = { quote: { businessTotal: number; creatorFee: number; creatorPayout: number } };
+    const q1 = await expectOk(call<Q>(app, 'GET', `/v1/deals/${d1.id}/checkout`, business.token));
+    const q2 = await expectOk(call<Q>(app, 'GET', `/v1/deals/${d2.id}/checkout`, business.token));
+    // The business always pays the agreed price; the fee is inside it.
+    expect(q1.quote.businessTotal).toBe(120000);
+    expect(q2.quote.businessTotal).toBe(120000);
+    expect(q1.quote.creatorFee).toBe(0);
     expect(q1.quote.creatorPayout).toBe(120000);
-    expect(q2.quote.businessFee).toBeGreaterThan(0);
+    expect(q2.quote.creatorFee).toBe(9600);
+    expect(q2.quote.creatorPayout).toBe(110400);
 
     await expectOk(call(app, 'PUT', `/v1/admin/promotions/${promo.id}`, admin.token, {
-      name: 'Launch offer for businesses', side: 'business', maxParticipants: 1, maxDealsPerParticipant: 1,
+      name: 'Launch offer for creators', side: 'creator', maxParticipants: 1, maxDealsPerParticipant: 1,
       startsAt: new Date(now - 60_000).toISOString(), endsAt: new Date(now - 1000).toISOString(), active: true,
     }));
-    const after = await expectOk(call<{ quote: { businessFee: number } }>(app, 'GET', `/v1/deals/${d1.id}/checkout`, first.token));
-    expect(after.quote.businessFee).toBeGreaterThan(0);
+    const after = await expectOk(call<Q>(app, 'GET', `/v1/deals/${d1.id}/checkout`, business.token));
+    expect(after.quote.creatorFee).toBe(9600);
   });
 });
 

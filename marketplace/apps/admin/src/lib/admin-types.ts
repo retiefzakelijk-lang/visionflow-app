@@ -1,3 +1,4 @@
+import type { LegalProfileDTO } from '@cm/shared';
 /**
  * Shapes of admin endpoints that @cm/shared does not export a DTO for (they are built inline in
  * apps/api/src/routes/admin.ts). Kept narrow: only the fields the console reads.
@@ -197,7 +198,7 @@ export interface SettingsResponse {
   reviewWorkflow: ReviewWorkflowSettings;
   brand: { name: string; supportEmail: string; primaryColor: string; accentColor: string };
   legal: { termsUrl: string; privacyUrl: string; refundPolicyUrl: string; disclosureGuidance: string; [k: string]: unknown };
-  compliance: { requirePermitForActivation: boolean; showPermitStatusPublicly: boolean; requireBusinessReviewBeforeOffers: boolean };
+  compliance: { requirePermitForActivation: boolean; showPermitStatusPublicly: boolean; requireBusinessReviewBeforeOffers: boolean; requireBusinessVerificationToPay: boolean; requireCreatorIdentityForPayout: boolean; minimumCreatorAge: number };
   contentChecks: { autoDeclineOnRuleFailures: boolean; spellCheck: boolean; blockOnSpelling: boolean; aiAdvisory: boolean };
   payoutRelease: { creatorCashOut: boolean; holdDays: number };
   aiAdvisoryConfigured: boolean;
@@ -255,4 +256,13 @@ export interface StaffRow {
   permissions: string[];
   mfa_enabled: boolean;
   status: string;
+}
+
+export interface LegalQueueItem {
+  type: 'business' | 'creator';
+  id: string;
+  name: string;
+  isDemo: boolean;
+  submittedAt: string;
+  legal: Omit<LegalProfileDTO, 'documents'> & { documents: { id: string; kind: string; status: string; uploadedAt: string }[] };
 }

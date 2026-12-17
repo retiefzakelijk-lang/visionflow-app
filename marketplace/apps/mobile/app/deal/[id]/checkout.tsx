@@ -28,6 +28,7 @@ export default function Checkout() {
   const { state, confirm, reset } = usePaymentConfirmation(id);
   const [agreed, setAgreed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [needsLegal, setNeedsLegal] = useState(false);
   const keyRef = useRef(newIdempotencyKey());
   const lastPaymentId = useRef<string | null>(returnedPaymentId ?? null);
 
@@ -69,6 +70,7 @@ export default function Checkout() {
       }
       if (err instanceof ApiError && (err.code === 'ALREADY_PAID' || err.code === 'DEAL_NOT_PAYABLE')) void dealQ.refetch();
       keyRef.current = newIdempotencyKey();
+      setNeedsLegal(err instanceof ApiError && ['BUSINESS_VERIFICATION_REQUIRED', 'BUSINESS_VERIFICATION_PENDING', 'TRADE_LICENCE_EXPIRED'].includes(err.code));
       setNotice(errorMessage(err));
     },
   });
@@ -261,7 +263,11 @@ export default function Checkout() {
       {sandbox ? <SandboxBanner /> : null}
       {unavailable ? <Banner tone="danger" title="Payment is temporarily unavailable" body="Your deal has not been marked as paid. Please try again later." /> : null}
       {!data.payable && data.reason ? <Banner tone="warning" title="This deal can't be paid right now" body={data.reason} /> : null}
-      {notice ? <Banner tone="danger" body={notice} /> : null}
+      {notice ? (
+        <Banner tone={needsLegal ? 'warning' : 'danger'} title={needsLegal ? 'Verify your business first' : undefined} body={notice}>
+          {needsLegal ? <Button label="Open business verification" size="sm" variant="secondary" onPress={() => router.push('/legal')} style={{ alignSelf: 'flex-start', marginTop: space.sm }} /> : null}
+        </Banner>
+      ) : null}
       {openSession ? (
         <Banner tone="info" title="A checkout is already open" body="Continue to the same payment page, or check whether your payment went through.">
           <Button

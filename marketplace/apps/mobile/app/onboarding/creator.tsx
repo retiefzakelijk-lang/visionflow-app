@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Circle, Clock } from 'lucide-react-native';
 import type { MeUser } from '@cm/shared';
 import { ApiError, api, errorMessage } from '@/api';
-import { qk, useMyCreatorProfile } from '@/api/queries';
+import { qk, useLegal, useMyCreatorProfile } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
 import { Banner, Button, Card, ChevronForward, ErrorState, LoadingState, Screen, Text, useConfirm } from '@/components';
 import { colors, space } from '@/theme';
@@ -50,6 +50,7 @@ export default function CreatorHub() {
   const confirm = useConfirm();
   const { user, setUser } = useAuth();
   const q = useMyCreatorProfile(!!user?.creator);
+  const legal = useLegal(!!user?.creator);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -76,6 +77,14 @@ export default function CreatorHub() {
           detail: activePackages ? `${activePackages} ${activePackages === 1 ? 'package' : 'packages'}` : 'Create at least one package with a price',
           done: activePackages > 0,
           href: '/onboarding/creator-packages',
+        },
+        {
+          key: 'legal',
+          title: 'Identity and licences',
+          detail: 'Your ID, age and advertiser permit. Needed before you can cash out.',
+          done: legal.data ? legal.data.status === 'pending' || legal.data.status === 'verified' : false,
+          optional: true,
+          href: '/legal',
         },
         {
           key: 'payout',

@@ -458,11 +458,11 @@ export interface ApplicationDTO {
 }
 
 export interface EarningsDTO {
-  /** Paid by the business, work not yet released (includes the cash-out hold). */
+  /** Paid by the business, work not approved yet. The four amounts never overlap. */
   pendingAmount: number;
-  /** Part of pendingAmount still in the cash-out hold. */
+  /** Approved, still in the cash-out hold. */
   onHoldAmount: number;
-  /** Hold ended: the creator can cash out now. Not included in pendingAmount. */
+  /** Hold ended: the creator can cash out now. */
   availableAmount: number;
   /** Whether creators start payouts themselves (platform setting). */
   creatorCashOutEnabled: boolean;
@@ -650,3 +650,59 @@ export interface AuditLogRow {
 }
 
 export type { DealListGroup };
+
+// ---------- Legal details ----------
+export type LegalStatus = 'not_submitted' | 'pending' | 'verified' | 'rejected';
+export type LegalDocumentKind = 'trade_licence' | 'signatory_id' | 'vat_certificate' | 'identity' | 'freelance_licence';
+
+export interface LegalRequirement {
+  key: string;
+  label: string;
+  /** Why we ask, in one plain sentence. */
+  why: string;
+  required: boolean;
+  done: boolean;
+}
+
+export interface UaePassLinkDTO {
+  /** False until the platform is onboarded with UAE PASS and configured on the server. */
+  available: boolean;
+  environment: 'staging' | 'production' | null;
+  linked: boolean;
+  /** SOP1 = unverified account; SOP2 / SOP3 = Emirates ID verified. */
+  level: 'SOP1' | 'SOP2' | 'SOP3' | null;
+  verified: boolean;
+}
+
+export interface LegalProfileDTO {
+  role: 'business' | 'creator';
+  status: LegalStatus;
+  reviewNote: string | null;
+  submittedAt: string | null;
+  /** What the missing verification currently blocks, in plain words. Empty when nothing is blocked. */
+  blocks: string[];
+  requirements: LegalRequirement[];
+  documents: { kind: LegalDocumentKind; status: 'pending' | 'accepted' | 'rejected'; uploadedAt: string }[];
+  uaePass: UaePassLinkDTO;
+  business: {
+    legalName: string | null;
+    tradeLicenceNumber: string | null;
+    licenceAuthority: string | null;
+    licenceExpiresOn: string | null;
+    licenceExpired: boolean;
+    signatoryName: string | null;
+    signatoryRole: string | null;
+    trn: string | null;
+  } | null;
+  creator: {
+    legalName: string | null;
+    dateOfBirth: string | null;
+    residency: 'resident' | 'visitor' | null;
+    idType: 'emirates_id' | 'passport' | 'uae_pass' | null;
+    licenceNumber: string | null;
+    licenceAuthority: string | null;
+    licenceExpiresOn: string | null;
+    trn: string | null;
+    permitStatus: string;
+  } | null;
+}

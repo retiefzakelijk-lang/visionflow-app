@@ -1,0 +1,196 @@
+import {
+  ageOn,
+  type BusinessLegalInput,
+  type CreatorLegalInput,
+  type LegalDocumentKind,
+  type LegalProfileDTO,
+  type LegalRequirement,
+  type LegalStatus,
+  type UaePassLinkDTO,
+} from '@cm/shared';
+import type { AppContext, AuthUser } from '../context';
+import type { Sql } from '../db';
+import { AppError, badRequest, conflict } from '../lib/errors';
+import { iso } from '../lib/format';
+import { getSetting } from './settings';
+import { assertOwnedUploads } from './uploads';
+
+/**
+ * Legal details collected at sign-up and reviewed by staff.
+ * Nothing here is "verified" by self-submission: only a staff decision sets a verified status.
+ * Which checks block payments and payouts is decided by the `compliance` platform setting.
+ */
+
+const LEGAL_KINDS: LegalDocumentKind[] = ['trade_licence', 'signatory_id', 'vat_certificate', 'identity', 'freelance_licence'];
+
+const day = (d: Date | string | null): string | null => (d ? (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10)) : null);
+const expired = (d: Date | string | null): boolean => !!d && day(d)! < new Date().toISOString().slice(0, 10);
+
+async function uaePassLink(ctx: AppContext, sql: Sql, userId: string): Promise<UaePassLinkDTO> {
+  const u = await sql.one<{ uaepass_uuid: string | null; uaepass_user_type: 'SOP1' | 'SOP2' | 'SOP3' | null }>(
+    `SELECT uaepass_uuid, uaepass_user_type FROM users WHERE id=$1`,
+    [userId],
+  );
+  return {
+    available: ctx.uaePass.available,
+    environment: ctx.uaePass.environment,
+    linked: !!u.uaepass_uuid,
+    level: u.uaepass_user_type,
+    verified: u.uaepass_user_type === 'SOP2' || u.uaepass_user_type === 'SOP3',
+  };
+}
+
+/** Latest document of each kind for a user. */
+async function latestDocuments(sql: Sql, userId: string) {
+  return sql.many<{ id: string; kind: LegalDocumentKind; status: 'pending' | 'accepted' | 'rejected'; upload_id: string; created_at: Date }>(
+    `SELECT DISTINCT ON (kind) id, kind, status, upload_id, created_at FROM verification_documents
+      WHERE user_id=$1 AND kind = ANY($2::text[]) ORDER BY kind, created_at DESC`,
+    [userId, LEGAL_KINDS],
+  );
+}
+
+interface BusinessLegalRow {
+  id: string; legal_name: string | null; trade_licence_number: string | null; licence_authority: string | null; licence_expires_on: Date | string | null;
+  signatory_name: string | null; signatory_role: string | null; trn: string | null; verification_status: string; review_note: string | null; legal_submitted_at: Date | null;
+}
+interface CreatorLegalRow {
+  id: string; legal_name: string | null; date_of_birth: Date | string | null; residency: 'resident' | 'visitor' | null; id_type: 'emirates_id' | 'passport' | 'uae_pass' | null;
+  licence_number: string | null; licence_authority: string | null; licence_expires_on: Date | string | null; trn: string | null;
+  identity_status: LegalStatus; identity_review_note: string | null; legal_submitted_at: Date | null; permit_status: string;
+}
+
+export async function legalProfile(ctx: AppContext, sql: Sql, user: Pick<AuthUser, 'id' | 'role'>): Promise<LegalProfileDTO> {
+  const compliance = await getSetting(sql, 'compliance');
+  const docs = await latestDocuments(sql, user.id);
+  const has = (k: LegalDocumentKind) => docs.some((d) => d.kind === k);
+  const uaePass = await uaePassLink(ctx, sql, user.id);
+  const documents = docs.map((d) => ({ kind: d.kind, status: d.status, uploadedAt: iso(d.created_at)! }));
+
+  if (user.role === 'business') {
+    const b = await sql.maybe<BusinessLegalRow>(`SELECT * FROM business_profiles WHERE owner_user_id=$1`, [user.id]);
+    const status: LegalStatus = !b?.legal_submitted_at ? 'not_submitted' : b.verification_status === 'verified' ? 'verified' : b.verification_status === 'rejected' ? 'rejected' : 'pending';
+    const licenceExpired = expired(b?.licence_expires_on ?? null);
+    const requirements: LegalRequirement[] = [
+      { key: 'licence_details', label: 'Trade licence number, issuing authority and expiry date', why: 'Shows the business is licensed to trade in the UAE.', required: true, done: !!(b?.trade_licence_number && b.licence_authority && b.licence_expires_on) && !licenceExpired },
+      { key: 'licence_copy', label: 'Copy of the trade licence', why: 'Our team checks the details against the licence.', required: true, done: has('trade_licence') },
+      { key: 'signatory', label: 'Authorised signatory name', why: 'The person allowed to agree deals for the business.', required: true, done: !!b?.signatory_name },
+      { key: 'signatory_id', label: 'Signatory Emirates ID or passport', why: 'Confirms the person signing up can act for the business.', required: false, done: has('signatory_id') || uaePass.verified },
+      { key: 'trn', label: 'Tax Registration Number (TRN) and VAT certificate', why: 'Only if the business is registered for VAT. Used on invoices.', required: false, done: !!b?.trn },
+    ];
+    const blocks: string[] = [];
+    if (compliance.requireBusinessVerificationToPay && (status !== 'verified' || licenceExpired)) {
+      blocks.push(licenceExpired ? 'Your trade licence has expired. Update it before paying for a deal.' : 'You can browse creators and send offers. Paying for a deal opens once our team has verified your trade licence.');
+    }
+    return {
+      role: 'business', status, reviewNote: status === 'rejected' || status === 'pending' ? b?.review_note ?? null : null, submittedAt: iso(b?.legal_submitted_at ?? null), blocks, requirements, documents, uaePass,
+      business: {
+        legalName: b?.legal_name ?? null, tradeLicenceNumber: b?.trade_licence_number ?? null, licenceAuthority: b?.licence_authority ?? null,
+        licenceExpiresOn: day(b?.licence_expires_on ?? null), licenceExpired, signatoryName: b?.signatory_name ?? null, signatoryRole: b?.signatory_role ?? null, trn: b?.trn ?? null,
+      },
+      creator: null,
+    };
+  }
+
+  const c = await sql.maybe<CreatorLegalRow>(`SELECT * FROM creator_profiles WHERE user_id=$1`, [user.id]);
+  const status: LegalStatus = c?.identity_status ?? 'not_submitted';
+  const requirements: LegalRequirement[] = [
+    { key: 'identity', label: 'Legal name, date of birth and proof of identity', why: `Creators must be ${compliance.minimumCreatorAge} or older, and payouts go to the person named on the ID.`, required: true, done: !!(c?.legal_name && c.date_of_birth) && (has('identity') || uaePass.verified) },
+    { key: 'permit', label: 'Advertiser permit', why: 'UAE rules require a permit to post advertising on social media.', required: compliance.requirePermitForActivation, done: c?.permit_status === 'verified' || c?.permit_status === 'pending' },
+    { key: 'licence', label: 'Trade licence or freelance permit', why: 'Needed to apply for the advertiser permit, and asked for by some payment partners.', required: false, done: !!c?.licence_number && has('freelance_licence') },
+    { key: 'trn', label: 'Tax Registration Number (TRN)', why: 'Only if you are registered for VAT.', required: false, done: !!c?.trn },
+  ];
+  const blocks: string[] = [];
+  if (compliance.requireCreatorIdentityForPayout && status !== 'verified') {
+    blocks.push('You can accept deals and submit work. Cashing out opens once our team has verified your identity.');
+  }
+  return {
+    role: 'creator', status, reviewNote: status === 'rejected' ? c?.identity_review_note ?? null : null, submittedAt: iso(c?.legal_submitted_at ?? null), blocks, requirements, documents, uaePass,
+    business: null,
+    creator: {
+      legalName: c?.legal_name ?? null, dateOfBirth: day(c?.date_of_birth ?? null), residency: c?.residency ?? null, idType: c?.id_type ?? null,
+      licenceNumber: c?.licence_number ?? null, licenceAuthority: c?.licence_authority ?? null, licenceExpiresOn: day(c?.licence_expires_on ?? null), trn: c?.trn ?? null,
+      permitStatus: c?.permit_status ?? 'not_submitted',
+    },
+  };
+}
+
+async function addDocument(sql: Sql, userId: string, kind: LegalDocumentKind, uploadId: string | null | undefined) {
+  if (!uploadId) return;
+  await assertOwnedUploads(sql, [uploadId], userId, ['verification_document']);
+  const same = await sql.maybe(`SELECT 1 FROM verification_documents WHERE user_id=$1 AND kind=$2 AND upload_id=$3`, [userId, kind, uploadId]);
+  if (!same) await sql.exec(`INSERT INTO verification_documents (user_id, kind, upload_id) VALUES ($1,$2,$3)`, [userId, kind, uploadId]);
+}
+
+export async function submitBusinessLegal(sql: Sql, user: AuthUser, input: BusinessLegalInput): Promise<void> {
+  if (!user.businessId) throw conflict('PROFILE_REQUIRED', 'Complete your business details first');
+  if (expired(input.licenceExpiresOn)) throw badRequest('This trade licence has expired', { licenceExpiresOn: 'Enter a licence that is still valid' });
+  if (input.trn && !input.vatCertificateUploadId) {
+    const existing = await sql.maybe(`SELECT 1 FROM verification_documents WHERE user_id=$1 AND kind='vat_certificate'`, [user.id]);
+    if (!existing) throw badRequest('Add your VAT certificate', { vatCertificateUploadId: 'Required when you enter a TRN' });
+  }
+  await addDocument(sql, user.id, 'trade_licence', input.licenceUploadId);
+  await addDocument(sql, user.id, 'signatory_id', input.signatoryIdUploadId);
+  await addDocument(sql, user.id, 'vat_certificate', input.vatCertificateUploadId);
+  // Any change sends the business back to staff review; a previous "verified" does not carry over.
+  await sql.exec(
+    `UPDATE business_profiles SET legal_name=$2, trade_licence_number=$3, licence_authority=$4, licence_expires_on=$5, signatory_name=$6, signatory_role=$7, trn=$8,
+       legal_submitted_at=now(), verification_status='pending', review_note=NULL,
+       status=CASE WHEN status IN ('incomplete','restricted') THEN 'pending_review' ELSE status END
+     WHERE id=$1`,
+    [user.businessId, input.legalName, input.tradeLicenceNumber, input.licenceAuthority, input.licenceExpiresOn, input.signatoryName, input.signatoryRole ?? null, input.trn ?? null],
+  );
+}
+
+export async function submitCreatorLegal(ctx: AppContext, sql: Sql, user: AuthUser, input: CreatorLegalInput): Promise<void> {
+  if (!user.creatorId) throw conflict('PROFILE_REQUIRED', 'Complete your creator profile first');
+  const compliance = await getSetting(sql, 'compliance');
+  const age = ageOn(input.dateOfBirth);
+  if (!(age >= 0 && age < 120)) throw badRequest('Check your date of birth', { dateOfBirth: 'Enter a valid date' });
+  if (age < compliance.minimumCreatorAge) {
+    throw badRequest(`Creators must be ${compliance.minimumCreatorAge} or older`, { dateOfBirth: `You must be ${compliance.minimumCreatorAge} or older` });
+  }
+  const link = await uaePassLink(ctx, sql, user.id);
+  if (input.idType === 'uae_pass') {
+    if (!link.verified) throw badRequest('Link a verified UAE PASS account first, or upload your Emirates ID or passport', { idType: 'UAE PASS is not linked' });
+  } else if (!input.idUploadId) {
+    const existing = await sql.maybe(`SELECT 1 FROM verification_documents WHERE user_id=$1 AND kind='identity'`, [user.id]);
+    if (!existing) throw badRequest('Add a photo or scan of your ID', { idUploadId: 'Required' });
+  }
+  if (input.licenceExpiresOn && expired(input.licenceExpiresOn)) throw badRequest('This licence has expired', { licenceExpiresOn: 'Enter a licence that is still valid' });
+  await addDocument(sql, user.id, 'identity', input.idUploadId);
+  await addDocument(sql, user.id, 'freelance_licence', input.licenceUploadId);
+  await sql.exec(
+    `UPDATE creator_profiles SET legal_name=$2, date_of_birth=$3, residency=$4, id_type=$5, licence_number=$6, licence_authority=$7, licence_expires_on=$8, trn=$9,
+       legal_submitted_at=now(), identity_status='pending', identity_review_note=NULL WHERE id=$1`,
+    [user.creatorId, input.legalName, input.dateOfBirth, input.residency, input.idType, input.licenceNumber ?? null, input.licenceAuthority ?? null, input.licenceExpiresOn ?? null, input.trn ?? null],
+  );
+}
+
+/** Checkout guard. The reason is specific so the app can send the business to the right screen. */
+export async function assertBusinessCanPay(sql: Sql, businessId: string): Promise<void> {
+  const compliance = await getSetting(sql, 'compliance');
+  if (!compliance.requireBusinessVerificationToPay) return;
+  const b = await sql.one<{ verification_status: string; licence_expires_on: Date | string | null; legal_submitted_at: Date | null }>(
+    `SELECT verification_status, licence_expires_on, legal_submitted_at FROM business_profiles WHERE id=$1`,
+    [businessId],
+  );
+  if (!b.legal_submitted_at) throw new AppError(409, 'BUSINESS_VERIFICATION_REQUIRED', 'Add your trade licence details before paying. It takes a few minutes.');
+  if (b.verification_status !== 'verified') throw new AppError(409, 'BUSINESS_VERIFICATION_PENDING', 'Our team is still checking your trade licence. You can pay as soon as it is verified.');
+  if (expired(b.licence_expires_on)) throw new AppError(409, 'TRADE_LICENCE_EXPIRED', 'Your trade licence has expired. Update it before paying.');
+}
+
+/** Payout guard, used for staff payouts and creator cash out alike. */
+export async function assertCreatorCanBePaid(sql: Sql, creatorId: string): Promise<void> {
+  const compliance = await getSetting(sql, 'compliance');
+  if (!compliance.requireCreatorIdentityForPayout) return;
+  const c = await sql.one<{ identity_status: string }>(`SELECT identity_status FROM creator_profiles WHERE id=$1`, [creatorId]);
+  if (c.identity_status === 'not_submitted') throw new AppError(409, 'IDENTITY_VERIFICATION_REQUIRED', 'The creator has not added their identity details yet. Payouts open once they are verified.');
+  if (c.identity_status !== 'verified') throw new AppError(409, 'IDENTITY_VERIFICATION_PENDING', "The creator's identity is still being checked. Payouts open once it is verified.");
+}
+
+/** Staff view: the details plus document ids. Each document is opened through an audited endpoint. */
+export async function legalReviewView(ctx: AppContext, sql: Sql, userId: string, role: 'business' | 'creator') {
+  const profile = await legalProfile(ctx, sql, { id: userId, role });
+  const docs = await latestDocuments(sql, userId);
+  return { ...profile, documents: docs.map((d) => ({ id: d.id, kind: d.kind, status: d.status, uploadedAt: iso(d.created_at)! })) };
+}

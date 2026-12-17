@@ -11,6 +11,7 @@ import type {
   DealListGroup,
   DealSummaryDTO,
   EarningsDTO,
+  LegalProfileDTO,
   HelpArticleDTO,
   MessageDTO,
   MyCreatorProfileDTO,
@@ -45,6 +46,7 @@ export const qk = {
   tickets: ['support', 'tickets'] as const,
   ticket: (id: string) => ['support', 'ticket', id] as const,
   earnings: ['earnings'] as const,
+  legal: ['legal'] as const,
   stats: (range: string) => ['stats', range] as const,
   campaigns: (f: object) => ['campaigns', f] as const,
   campaign: (id: string) => ['campaign', id] as const,
@@ -157,6 +159,10 @@ export function useTickets() {
 
 export function useTicket(id: string) {
   return useQuery({ queryKey: qk.ticket(id), queryFn: () => api.get<SupportTicketDTO>(`/v1/support/tickets/${id}`), enabled: !!id });
+}
+
+export function useLegal(enabled = true) {
+  return useQuery({ queryKey: qk.legal, queryFn: () => api.get<LegalProfileDTO>('/v1/legal'), enabled });
 }
 
 export function useEarnings() {

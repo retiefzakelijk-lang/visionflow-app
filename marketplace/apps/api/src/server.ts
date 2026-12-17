@@ -14,6 +14,7 @@ import { LogEmailProvider } from './providers/email';
 import { ExpoPushProvider, LogPushProvider } from './providers/push';
 import { UrlSigner } from './lib/signed-urls';
 import { NotConnectedSocialVerification } from './providers/social';
+import { uaePassFromConfig } from './providers/uaepass';
 import { ClaudeContentAdvisor, HunspellSpellChecker, NotConfiguredAdvisor } from './providers/content-review';
 import { AppError, forbidden, unauthorized } from './lib/errors';
 import type { AppContext, AuthUser } from './context';
@@ -78,6 +79,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     spell: new HunspellSpellChecker(),
     contentAdvisor: cfg.ANTHROPIC_API_KEY ? new ClaudeContentAdvisor(cfg.ANTHROPIC_API_KEY) : new NotConfiguredAdvisor(),
     socialVerification: new NotConnectedSocialVerification(),
+    uaePass: uaePassFromConfig(cfg),
     log,
   };
 }

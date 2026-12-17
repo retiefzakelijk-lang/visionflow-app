@@ -118,6 +118,14 @@ async function main() {
     description: 'Sample business for demonstration. Neighbourhood café serving specialty coffee and all-day breakfast.',
   });
   await api.req('PUT', '/v1/business/preferences', biz.token, { marketingGoal: 'awareness', preferredCategories: ['food', 'lifestyle'], preferredPlatforms: ['instagram', 'tiktok'] });
+  // Sample legal details so the demo business can pay. Clearly sample values, checked by the demo admin.
+  const inAYear = new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10);
+  const me = await api.req<{ business: { id: string } }>('GET', '/v1/me', biz.token);
+  await api.req('PUT', '/v1/business/legal', biz.token, {
+    legalName: 'Palm and Bean Cafe LLC (sample)', tradeLicenceNumber: 'SAMPLE-0001', licenceAuthority: 'Sample licensing authority', licenceExpiresOn: inAYear,
+    signatoryName: 'Mariam H.', signatoryRole: 'Owner', licenceUploadId: await api.upload(biz.token, 'verification_document', solidPng('#D8D2C4', 200, 280), 'image/png'),
+  });
+  await api.req('POST', `/v1/admin/businesses/${me.business.id}/review`, admin.accessToken, { decision: 'approve' });
 
   // ---- creators (sample numbers, creator-submitted, never shown as verified) ----
   const creatorDefs = [
@@ -146,6 +154,12 @@ async function main() {
     });
     await api.req('POST', '/v1/creator/submit', u.token);
     await api.req('POST', `/v1/admin/creators/${profile.id}/review`, admin.accessToken, { decision: 'approve' });
+    // Nadia is left waiting for an identity decision so the demo shows that state too.
+    await api.req('PUT', '/v1/creator/legal', u.token, {
+      legalName: `${d.name} (sample)`, dateOfBirth: '1995-05-20', residency: 'resident', idType: 'emirates_id',
+      idUploadId: await api.upload(u.token, 'verification_document', solidPng('#D8D2C4', 280, 180), 'image/png'),
+    });
+    if (d.local !== 'nadia') await api.req('POST', `/v1/admin/creators/${profile.id}/identity-review`, admin.accessToken, { decision: 'approve' });
     const link = await api.req<{ url: string }>('POST', '/v1/creator/payout-onboarding', u.token);
     await api.form(`/sandbox/onboarding/${link.url.split('/').pop()}/complete`, '');
     creators[d.local] = { token: u.token, creatorId: profile.id, packageId: profile.packages[0]!.id, def: d };

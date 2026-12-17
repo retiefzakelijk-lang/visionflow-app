@@ -75,6 +75,7 @@ export function AccountScreen() {
           <Card padded={false}>
             <ListRow icon={Briefcase} label="Business profile" detail="Name, category and location" onPress={() => router.push('/onboarding/business-details?edit=1')} />
             <ListRow icon={Settings2} label="Marketing preferences" detail="Goals, budget and platforms" onPress={() => router.push('/onboarding/business-preferences?edit=1')} />
+            <ListRow icon={BadgeCheck} label="Business verification" detail="Trade licence, signatory and VAT" onPress={() => router.push('/legal')} />
             <ListRow icon={Heart} label="Saved creators" onPress={() => router.push('/saved')} />
           </Card>
         </Section>
@@ -83,6 +84,7 @@ export function AccountScreen() {
           <Card padded={false}>
             <ListRow icon={BadgeCheck} label="Profile overview" detail="Review status and checklist" onPress={() => router.push('/onboarding/creator')} />
             <ListRow icon={UserRound} label="Profile details" onPress={() => router.push('/onboarding/creator-profile?edit=1')} />
+            <ListRow icon={Shield} label="Identity and licences" detail="ID, advertiser permit and licence" onPress={() => router.push('/legal')} />
             <ListRow icon={LineChart} label="Social accounts" onPress={() => router.push('/onboarding/creator-socials')} />
             <ListRow icon={Images} label="Portfolio" onPress={() => router.push('/onboarding/creator-portfolio')} />
             <ListRow icon={Package} label="Packages" onPress={() => router.push('/onboarding/creator-packages')} />

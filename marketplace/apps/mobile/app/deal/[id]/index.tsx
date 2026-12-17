@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, LifeBuoy, MessageSquare } from 'lucide-react-native';
 import { formatAED, type DealDetailDTO } from '@cm/shared';
-import { api, errorMessage } from '@/api';
+import { ApiError, api, errorMessage } from '@/api';
 import { useConfig, useDeal, useDealActivity, useInvalidateDeal } from '@/api/queries';
 import {
   Avatar,
@@ -361,6 +361,7 @@ function DealView({ deal, refreshing, onRefresh, sandbox }: { deal: DealDetailDT
 function CashOutCard({ deal, onDone }: { deal: DealDetailDTO; onDone: (fresh: DealDetailDTO) => void }) {
   const toast = useToast();
   const confirm = useConfirm();
+  const router = useRouter();
   const amount = deal.quote?.creatorPayout ?? 0;
   const cashOut = useMutation({
     mutationFn: () => api.post<DealDetailDTO>(`/v1/deals/${deal.id}/cash-out`),
@@ -368,7 +369,11 @@ function CashOutCard({ deal, onDone }: { deal: DealDetailDTO; onDone: (fresh: De
       onDone(fresh);
       toast('Cash out started. Our payment partner sends it to your bank account.');
     },
-    onError: (e) => toast(errorMessage(e), 'error'),
+    onError: (e) => {
+      toast(errorMessage(e), 'error');
+      // Identity not verified yet: take the creator to the screen where they can fix it.
+      if (e instanceof ApiError && e.code.startsWith('IDENTITY_VERIFICATION')) router.push('/legal');
+    },
   });
   return (
     <Card>

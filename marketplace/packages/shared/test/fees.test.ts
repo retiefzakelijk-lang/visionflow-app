@@ -40,12 +40,22 @@ describe('money', () => {
 
 describe('calculateQuote', () => {
   it('business_pays_fee: prototype example AED 1,200 @ 8%', () => {
-    const q = calculateQuote(120000, s());
+    const q = calculateQuote(120000, s({ mode: 'business_pays_fee' }));
     expect(q.businessFee).toBe(9600);
     expect(q.businessTotal).toBe(129600);
     expect(q.creatorPayout).toBe(120000);
     expect(q.platformRevenue).toBe(9600);
     expect(q.tax).toBeNull();
+  });
+  it('default: the fee is inside the price. AED 750 agreed, business pays 750, creator receives 690', () => {
+    const q = calculateQuote(75000, s());
+    expect(q.feeMode).toBe('creator_pays_fee');
+    expect(q.businessFee).toBe(0);
+    expect(q.businessTotal).toBe(75000);
+    expect(q.creatorFee).toBe(6000);
+    expect(q.creatorPayout).toBe(69000);
+    expect(q.platformRevenue).toBe(6000);
+    expect(q.businessTotal).toBe(q.creatorPayout + q.platformRevenue);
   });
   it('creator_pays_fee: business pays 1,200, creator receives 1,104', () => {
     const q = calculateQuote(120000, s({ mode: 'creator_pays_fee' }));
@@ -84,12 +94,12 @@ describe('calculateQuote', () => {
   });
   it('tax line is absent unless configured', () => {
     expect(calculateQuote(100000, s()).tax).toBeNull();
-    const q = calculateQuote(100000, s({ tax: { enabled: true, rateBps: 500, label: 'VAT (5%) on platform fee' } }));
+    const q = calculateQuote(100000, s({ mode: 'business_pays_fee', tax: { enabled: true, rateBps: 500, label: 'VAT (5%) on platform fee' } }));
     expect(q.tax).toEqual({ label: 'VAT (5%) on platform fee', rateBps: 500, amount: 400 });
     expect(q.businessTotal).toBe(100000 + 8000 + 400);
   });
   it('rounding is consistent for awkward prices', () => {
-    const q = calculateQuote(33333, s());
+    const q = calculateQuote(33333, s({ mode: 'business_pays_fee' }));
     expect(q.businessFee).toBe(2667); // 2666.64 -> 2667
     expect(Number.isInteger(q.businessTotal)).toBe(true);
   });

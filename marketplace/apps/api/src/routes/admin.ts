@@ -32,7 +32,7 @@ import {
 import type { AuthUser } from '../context';
 import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
-import { badRequest, conflict, notFound } from '../lib/errors';
+import { AppError, badRequest, conflict, notFound } from '../lib/errors';
 import { iso, maskReference } from '../lib/format';
 import { buildDealDetail, dealParties, lockDeal, logActivity, summaryRows, toSummary, transitionDeal } from '../services/deals';
 import { notify } from '../services/notifications';
@@ -203,12 +203,20 @@ export async function adminRoutes(app: FastifyInstance) {
     const input = parse(adminReviewSchema, req.body);
     if (input.decision !== 'approve' && !input.reason) throw badRequest('Give the business a reason', { reason: 'Required' });
     await ctx.db.tx(async (tx) => {
-      const b = await tx.maybe<{ owner_user_id: string }>(`SELECT owner_user_id FROM business_profiles WHERE id=$1 FOR UPDATE`, [id]);
+      const b = await tx.maybe<{ owner_user_id: string; legal_submitted_at: Date | null }>(`SELECT owner_user_id, legal_submitted_at FROM business_profiles WHERE id=$1 FOR UPDATE`, [id]);
       if (!b) throw notFound('Business');
+      // "Verified" is a statement about the trade licence, so it needs the licence details on file.
+      if (input.decision === 'approve' && !b.legal_submitted_at) {
+        throw new AppError(409, 'LEGAL_DETAILS_MISSING', 'This business has not submitted its trade licence details yet');
+      }
+      await tx.exec(
+        `UPDATE verification_documents SET status=$2, reviewed_by=$3 WHERE user_id=$1 AND kind IN ('trade_licence','signatory_id','vat_certificate') AND status='pending'`,
+        [b.owner_user_id, input.decision === 'approve' ? 'accepted' : input.decision === 'reject' ? 'rejected' : 'pending', staff.id],
+      );
       const status = { approve: 'active', reject: 'restricted', request_changes: 'pending_review' }[input.decision];
       const verification = { approve: 'verified', reject: 'rejected', request_changes: 'pending' }[input.decision];
       await tx.exec(`UPDATE business_profiles SET status=$2, verification_status=$3, review_note=$4 WHERE id=$1`, [id, status, verification, input.reason ?? null]);
-      await notify(ctx, tx, b.owner_user_id, 'profile_reviewed', {});
+      await notify(ctx, tx, b.owner_user_id, 'legal_reviewed', {});
       await audit(tx, act(req, staff), `business.review.${input.decision}`, 'business_profile', id, { reason: input.reason });
     });
     return { ok: true };
@@ -723,7 +731,7 @@ export async function adminRoutes(app: FastifyInstance) {
     });
   simpleSetting('brand', z.object({ name: z.string().min(2).max(60), supportEmail: z.string().email(), primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/), accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/) }));
   simpleSetting('legal', z.object({ termsUrl: z.string().url(), privacyUrl: z.string().url(), refundPolicyUrl: z.string().url(), disclosureGuidance: z.string().max(2000), permitRequirement: z.string().max(200) }));
-  simpleSetting('compliance', z.object({ requirePermitForActivation: z.boolean(), showPermitStatusPublicly: z.boolean(), requireBusinessReviewBeforeOffers: z.boolean() }));
+  simpleSetting('compliance', z.object({ requirePermitForActivation: z.boolean(), showPermitStatusPublicly: z.boolean(), requireBusinessReviewBeforeOffers: z.boolean(), requireBusinessVerificationToPay: z.boolean().default(true), requireCreatorIdentityForPayout: z.boolean().default(true), minimumCreatorAge: z.number().int().min(18).max(25).default(18) }));
 
   simpleSetting('content_checks', z.object({ autoDeclineOnRuleFailures: z.boolean(), spellCheck: z.boolean(), blockOnSpelling: z.boolean(), aiAdvisory: z.boolean() }));
 
