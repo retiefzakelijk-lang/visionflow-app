@@ -382,3 +382,86 @@ export function ComplianceForm({ current }: { current: SettingsResponse['complia
     </form>
   );
 }
+
+export function ContentChecksForm({ current, aiConfigured }: { current: SettingsResponse['contentChecks']; aiConfigured: boolean }) {
+  const { pending, error, flash, save } = useSave();
+  const [v, setV] = useState(current);
+  const items: { key: keyof typeof current; label: string; hint: string }[] = [
+    {
+      key: 'autoDeclineOnRuleFailures',
+      label: 'Send content back automatically when an agreed rule fails',
+      hint: 'Missing tag, hashtag, offer code or disclosure, wrong platform, or a video over the agreed length. The creator gets a report; no revision is used. Judgement items always stay with the business.',
+    },
+    { key: 'spellCheck', label: 'Check caption spelling (English)', hint: 'Shown to the creator and the business as advice.' },
+    { key: 'blockOnSpelling', label: 'Treat spelling mistakes as a reason to send content back', hint: 'Off by default: brand names and slang can look like mistakes.' },
+    {
+      key: 'aiAdvisory',
+      label: 'AI notes for the business reviewer',
+      hint: aiConfigured
+        ? 'Advisory only. The notes never approve, decline or affect payment.'
+        : 'Not available: no AI provider key is set on the server. Turning this on shows reviewers that notes are not set up.',
+    },
+  ];
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save('PUT', '/v1/admin/settings/content_checks', v, 'Content check settings saved');
+      }}
+      className="space-y-4"
+    >
+      {items.map((i) => (
+        <label key={i.key} className="flex items-start gap-2.5 text-[13px]">
+          <input type="checkbox" className="mt-0.5" checked={v[i.key]} onChange={(e) => setV((x) => ({ ...x, [i.key]: e.target.checked }))} />
+          <span>
+            <span className="font-semibold">{i.label}</span>
+            <span className="block text-[12px] text-muted">{i.hint}</span>
+          </span>
+        </label>
+      ))}
+      <SaveBar pending={pending} flash={flash} error={error} disabled={JSON.stringify(v) === JSON.stringify(current)} />
+    </form>
+  );
+}
+
+export function PayoutReleaseForm({ current }: { current: SettingsResponse['payoutRelease'] }) {
+  const { pending, error, flash, save } = useSave();
+  const [v, setV] = useState(current);
+  const [reason, setReason] = useState('');
+  const ids = { days: useId(), reason: useId() };
+  const changed = JSON.stringify(v) !== JSON.stringify(current);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save('PUT', '/v1/admin/settings/payout_release', { ...v, reason: reason.trim() }, 'Cash-out settings saved');
+      }}
+      className="space-y-4"
+    >
+      <label className="flex items-start gap-2.5 text-[13px]">
+        <input type="checkbox" className="mt-0.5" checked={v.creatorCashOut} onChange={(e) => setV((x) => ({ ...x, creatorCashOut: e.target.checked }))} />
+        <span>
+          <span className="font-semibold">Creators cash out approved work themselves</span>
+          <span className="block text-[12px] text-muted">
+            After approval (UGC) or a confirmed live post, the deal waits for the hold below, then the creator can start the payout. Off: the team pays out from the payouts queue.
+            Confirm the payment provider and your legal terms support this before turning it on in production.
+          </span>
+        </span>
+      </label>
+      <div className="space-y-1">
+        <label htmlFor={ids.days} className="text-[13px] font-semibold">
+          Hold before cash out (days)
+        </label>
+        <input id={ids.days} type="number" min={0} max={30} className="input w-28" value={v.holdDays} onChange={(e) => setV((x) => ({ ...x, holdDays: Math.max(0, Math.min(30, Number(e.target.value) || 0)) }))} />
+        <p className="text-[12px] text-muted">Applies to deals approved after you save. A dispute during the hold blocks cash out.</p>
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={ids.reason} className="text-[13px] font-semibold">
+          Reason for the change
+        </label>
+        <input id={ids.reason} className="input w-full" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Recorded in the audit log" />
+      </div>
+      <SaveBar pending={pending} flash={flash} error={error} permission="finance.payout" disabled={!changed || reason.trim().length < 5} />
+    </form>
+  );
+}

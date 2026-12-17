@@ -5,7 +5,7 @@ import { formatAED, type EarningsDTO } from '@cm/shared';
 import { useEarnings } from '@/api/queries';
 import { Banner, Button, Card, EmptyState, ErrorState, KeyValue, ListRow, LoadingState, Row, StatusChip, Text } from '@/components';
 import { TabHeader } from '@/features/TabHeader';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { colors, radius, screenPadding, space, type Tone } from '@/theme';
 
 const TX_LABEL: Record<EarningsDTO['transactions'][number]['status'], [string, Tone]> = {
@@ -56,14 +56,33 @@ export default function Earnings() {
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : (
           <>
+            {e.creatorCashOutEnabled ? (
+              <Card>
+                <View style={{ gap: space.sm }}>
+                  <Text variant="caption" muted style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                    Available to cash out
+                  </Text>
+                  <Text variant="title" testID="earnings-available">
+                    {formatAED(e.availableAmount)}
+                  </Text>
+                  <Text variant="small" muted>
+                    {e.onHoldAmount > 0
+                      ? `${formatAED(e.onHoldAmount)} is not ready for cash out yet. Earnings become available the day after approval.`
+                      : 'Earnings become available the day after the business approves your work.'}
+                  </Text>
+                </View>
+              </Card>
+            ) : null}
             <Row gap={space.sm} style={{ alignItems: 'stretch' }}>
-              <Summary label="Pending" amount={e.pendingAmount} note="Not yet released" />
+              <Summary label="Pending" amount={e.pendingAmount} note={e.onHoldAmount ? 'Incl. on hold' : 'Not yet released'} />
               <Summary label="Processing" amount={e.processingAmount} note="With payment partner" />
               <Summary strong label="Paid" amount={e.paidAmount} note="Confirmed by partner" />
             </Row>
             {!e.walletSupported ? (
               <Text variant="small" muted>
-                These amounts track your deals. They are not a balance you can withdraw; payouts are sent per deal by our payment partner after release checks.
+                {e.creatorCashOutEnabled
+                  ? 'These amounts track your deals. Our payment partner holds the payment; you cash out each deal to your bank account once it is available.'
+                  : 'These amounts track your deals. They are not a balance you can withdraw; payouts are sent per deal by our payment partner after release checks.'}
               </Text>
             ) : null}
             <Card>
@@ -91,7 +110,11 @@ export default function Earnings() {
             </Text>
             {e.transactions.length ? (
               e.transactions.map((t) => {
-                const [label, tone] = TX_LABEL[t.status];
+                const [label, tone]: [string, Tone] = t.canCashOut
+                  ? ['Cash out available', 'success']
+                  : t.status === 'payout_pending' && t.availableAt
+                    ? [`Available ${formatDate(t.availableAt)}`, 'warning']
+                    : TX_LABEL[t.status];
                 return (
                   <Card key={t.dealId} onPress={() => router.push(`/deal/${t.dealId}`)} accessibilityLabel={`${t.businessName}, ${label}, net ${formatAED(t.netPayout)}`}>
                     <View style={{ gap: space.sm }}>
@@ -111,6 +134,14 @@ export default function Earnings() {
                         <KeyValue label="Net payout" value={formatAED(t.netPayout)} last={!t.providerReferenceMasked} />
                         {t.providerReferenceMasked ? <KeyValue label="Reference" value={t.providerReferenceMasked} last /> : null}
                       </View>
+                      {t.status === 'payout_pending' && t.availableAt && !t.canCashOut ? (
+                        <Text variant="small" muted>
+                          Not ready for cash out yet · available from {formatDateTime(t.availableAt)}
+                        </Text>
+                      ) : null}
+                      {t.canCashOut ? (
+                        <Button label="Cash out" size="sm" onPress={() => router.push(`/deal/${t.dealId}`)} testID={`cash-out-${t.dealReference}`} />
+                      ) : null}
                     </View>
                   </Card>
                 );

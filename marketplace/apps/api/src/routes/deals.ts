@@ -29,6 +29,7 @@ import {
 import {
   addMetrics,
   openDispute,
+  precheckContent,
   rateDeal,
   reviewContent,
   reviewPostLink,
@@ -45,7 +46,7 @@ import {
   expireIfNeeded,
   sendDraft,
 } from '../services/offers';
-import { checkoutQuote, createCheckoutSession, reconcilePayment } from '../services/payments';
+import { checkoutQuote, createCheckoutSession, creatorCashOut, reconcilePayment } from '../services/payments';
 import { getFeeSettings } from '../services/settings';
 import { parse, requireRole, requireUser } from '../server';
 
@@ -201,6 +202,19 @@ export async function dealRoutes(app: FastifyInstance) {
   app.post('/deals/:id/submissions', async (req) => {
     const { id } = idParam.parse(req.params);
     await submitContent(ctx, requireRole(req, 'creator'), id, parse(contentSubmissionSchema, req.body));
+    return detail(id, req);
+  });
+
+  // Runs the automatic checks without submitting, so the creator can fix things first.
+  app.post('/deals/:id/submissions/precheck', async (req) => {
+    const { id } = idParam.parse(req.params);
+    const body = parse(contentSubmissionSchema.pick({ caption: true, platform: true, durationSeconds: true }), req.body);
+    return precheckContent(ctx, requireRole(req, 'creator'), id, body);
+  });
+
+  app.post('/deals/:id/cash-out', async (req) => {
+    const { id } = idParam.parse(req.params);
+    await creatorCashOut(ctx, requireRole(req, 'creator'), id, req.ip);
     return detail(id, req);
   });
 

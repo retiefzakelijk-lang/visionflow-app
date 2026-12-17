@@ -9,6 +9,7 @@ const ITEMS: { href: string; label: string; permission: AdminPermission }[] = [
   { href: '/settings/fees', label: 'Commission and fees', permission: 'settings.manage' },
   { href: '/settings/promotions', label: 'Free-tier promotions', permission: 'settings.manage' },
   { href: '/settings/review-workflow', label: 'Review workflow', permission: 'settings.manage' },
+  { href: '/settings/content-and-cash-out', label: 'Content checks and cash out', permission: 'settings.manage' },
   { href: '/settings/feature-flags', label: 'Feature flags', permission: 'settings.manage' },
   { href: '/settings/categories', label: 'Categories', permission: 'settings.manage' },
   { href: '/settings/notification-templates', label: 'Notification templates', permission: 'settings.manage' },

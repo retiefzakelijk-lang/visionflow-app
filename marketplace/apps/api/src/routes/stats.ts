@@ -4,6 +4,7 @@ import type { EarningsDTO, MetricSource, StatsDTO } from '@cm/shared';
 import { nextStepLabel, type DealStatus } from '@cm/shared';
 import { iso, maskReference } from '../lib/format';
 import { payoutAccountStatus } from '../services/payments';
+import { getSetting } from '../services/settings';
 import { requireRole } from '../server';
 
 export async function statsRoutes(app: FastifyInstance) {
@@ -106,10 +107,10 @@ export async function statsRoutes(app: FastifyInstance) {
   app.get('/earnings', async (req): Promise<EarningsDTO> => {
     const user = requireRole(req, 'creator');
     const rows = await ctx.db.sql.many<{
-      id: string; reference: string; status: DealStatus; business_name: string; agreed_price: number | null; updated_at: Date;
+      id: string; reference: string; status: DealStatus; business_name: string; agreed_price: number | null; updated_at: Date; payout_available_at: Date | null;
       creator_fee: number | null; creator_payout: number | null; payout_status: string | null; payout_ref: string | null; payout_amount: number | null; paid: boolean;
     }>(
-      `SELECT d.id, d.reference, d.status, b.business_name, d.agreed_price, d.updated_at,
+      `SELECT d.id, d.reference, d.status, b.business_name, d.agreed_price, d.updated_at, d.payout_available_at,
               fc.creator_fee, fc.creator_payout, po.status AS payout_status, po.provider_reference AS payout_ref, po.amount AS payout_amount,
               (p.id IS NOT NULL) AS paid
          FROM deals d JOIN business_profiles b ON b.id=d.business_id
@@ -120,7 +121,10 @@ export async function statsRoutes(app: FastifyInstance) {
         ORDER BY d.updated_at DESC LIMIT 200`,
       [user.creatorId],
     );
+    const release = await getSetting(ctx.db.sql, 'payout_release');
     let pending = 0;
+    let onHold = 0;
+    let available = 0;
     let processing = 0;
     let paid = 0;
     const transactions: EarningsDTO['transactions'] = rows.map((r) => {
@@ -133,9 +137,15 @@ export async function statsRoutes(app: FastifyInstance) {
       else if (r.status === 'disputed' || r.status === 'on_hold') status = 'on_hold';
       else if (r.status === 'payout_pending') status = 'payout_pending';
       else status = 'in_progress';
+      const availableAt = status === 'payout_pending' ? r.payout_available_at : null;
+      const canCashOut = status === 'payout_pending' && release.creatorCashOut && !!availableAt && availableAt.getTime() <= Date.now();
       if (status === 'paid') paid += r.payout_amount ?? net;
       else if (status === 'payout_processing') processing += net;
-      else if (r.paid) pending += net;
+      else if (canCashOut) available += net;
+      else if (r.paid) {
+        pending += net;
+        if (availableAt) onHold += net;
+      }
       return {
         dealId: r.id,
         dealReference: r.reference,
@@ -147,10 +157,15 @@ export async function statsRoutes(app: FastifyInstance) {
         status,
         date: iso(r.updated_at)!,
         providerReferenceMasked: maskReference(r.payout_ref),
+        availableAt: iso(availableAt),
+        canCashOut,
       };
     });
     return {
       pendingAmount: pending,
+      onHoldAmount: onHold,
+      availableAmount: available,
+      creatorCashOutEnabled: release.creatorCashOut,
       processingAmount: processing,
       paidAmount: paid,
       payoutAccountStatus: await payoutAccountStatus(ctx, user.creatorId!),

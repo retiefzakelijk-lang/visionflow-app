@@ -3,10 +3,11 @@ import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { ImagePlus, Video } from 'lucide-react-native';
-import { PLATFORMS, PLATFORM_LABELS, type DealDetailDTO, type Platform } from '@cm/shared';
+import { PLATFORMS, PLATFORM_LABELS, type AutomatedCheckReport, type DealDetailDTO, type Platform } from '@cm/shared';
 import { api, errorMessage } from '@/api';
 import { useDeal, useInvalidateDeal } from '@/api/queries';
 import { Banner, Button, Card, ErrorState, Field, FieldLabel, LoadingState, OptionGroup, Row, Screen, Section, Text, useToast } from '@/components';
+import { CheckReport } from '@/features/content/CheckReport';
 import { UploadList } from '@/features/content/UploadList';
 import { useUploadQueue } from '@/features/content/useUploadQueue';
 import { humanize } from '@/lib/format';
@@ -43,11 +44,25 @@ function UploadForm({ deal }: { deal: DealDetailDTO }) {
   const [caption, setCaption] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [precheck, setPrecheck] = useState<AutomatedCheckReport | null>(null);
+  const latest = deal.submissions[0];
+  const lastDeclined = latest?.status === 'auto_declined' ? latest : null;
   const lastReview = deal.submissions[0]?.reviews.find((r) => r.decision === 'request_changes');
   const nextVersion = (deal.submissions[0]?.version ?? 0) + 1;
   const videoDuration = Math.max(0, ...queue.items.filter((i) => i.status === 'done').map((i) => i.file.durationSeconds ?? 0)) || null;
   const tooLong = !!(terms?.maxDurationSeconds && videoDuration && videoDuration > terms.maxDurationSeconds);
   const allowed = deal.status === 'in_progress' || deal.status === 'changes_requested' || deal.status === 'payment_funded';
+
+  const check = useMutation({
+    mutationFn: () =>
+      api.post<{ report: AutomatedCheckReport }>(`/v1/deals/${deal.id}/submissions/precheck`, {
+        caption: caption.trim() || null,
+        platform,
+        durationSeconds: videoDuration,
+      }),
+    onSuccess: (r) => setPrecheck(r.report),
+    onError: (e) => setError(errorMessage(e)),
+  });
 
   const submit = useMutation({
     mutationFn: () =>
@@ -60,7 +75,13 @@ function UploadForm({ deal }: { deal: DealDetailDTO }) {
       }),
     onSuccess: (fresh) => {
       invalidate(deal.id, fresh);
-      toast(`Version ${nextVersion} submitted for review.`);
+      if (fresh.submissions[0]?.status === 'auto_declined') {
+        // Stay here: the report explains what to change, and the files can be reused.
+        setPrecheck(null);
+        toast('Video declined. See what to change below.');
+        return;
+      }
+      toast(`Version ${nextVersion} passed the checks and was sent to the business.`);
       router.back();
     },
     onError: (e) => setError(errorMessage(e)),
@@ -90,6 +111,13 @@ function UploadForm({ deal }: { deal: DealDetailDTO }) {
           {lastReview.timestampSeconds != null ? <Text variant="caption">At {lastReview.timestampSeconds}s</Text> : null}
         </Banner>
       ) : null}
+      {lastDeclined?.automatedCheck ? (
+        <Section title={`Version ${lastDeclined.version} declined`} subtitle="Our automatic checks found these before the business saw it.">
+          <Card>
+            <CheckReport report={lastDeclined.automatedCheck} audience="creator" compact />
+          </Card>
+        </Section>
+      ) : null}
       {error ? <Banner tone="danger" body={error} /> : null}
 
       <Section title="Files" subtitle="Video or images. Your previous versions are kept unchanged.">
@@ -110,12 +138,32 @@ function UploadForm({ deal }: { deal: DealDetailDTO }) {
           <OptionGroup options={PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABELS[p] }))} value={platform} onChange={(v) => setPlatform(v as Platform)} />
         </View>
         <Field label="Note to the business" optional value={note} onChangeText={setNote} multiline maxLength={1000} />
+        <Button
+          label="Check before submitting"
+          variant="secondary"
+          size="sm"
+          onPress={() => {
+            setError(null);
+            check.mutate();
+          }}
+          loading={check.isPending}
+          disabled={!allowed}
+          accessibilityHint="Runs the automatic checks on your caption and video length without submitting"
+        />
+        {precheck ? (
+          <Card>
+            <CheckReport report={precheck} audience="creator" compact />
+          </Card>
+        ) : null}
       </Section>
 
       {deal.checklist.length ? (
         <Card tone="muted">
           <View style={{ gap: space.xs }}>
-            <Text variant="smallStrong">The business will check</Text>
+            <Text variant="smallStrong">What gets checked</Text>
+            <Text variant="caption" muted>
+              Tags, hashtags, codes, disclosure, platform and video length are checked automatically when you submit. The business checks the rest.
+            </Text>
             {deal.checklist.map((c) => (
               <Text key={c.key} variant="small">
                 • {c.label}

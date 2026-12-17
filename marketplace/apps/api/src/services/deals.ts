@@ -17,12 +17,14 @@ import {
   type FeeQuote,
   type OfferTerms,
   type OfferVersionDTO,
+  type AutomatedCheckReport,
+  type PostLinkCheck,
 } from '@cm/shared';
 import type { AppContext, AuthUser } from '../context';
 import type { Sql } from '../db';
 import { notFound } from '../lib/errors';
 import { initials, iso, maskReference } from '../lib/format';
-import { getFeeSettings } from './settings';
+import { getFeeSettings, getSetting } from './settings';
 import { dealPromotion } from './promotions';
 import { fileUrl } from './uploads';
 
@@ -45,6 +47,7 @@ export interface DealRow {
   deadline_at: Date | null;
   review_due_at: Date | null;
   completed_at: Date | null;
+  payout_available_at: Date | null;
   is_demo: boolean;
   created_at: Date;
   updated_at: Date;
@@ -282,6 +285,7 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
 
   const submissions = await sql.many<{
     id: string; version: number; caption: string | null; platform: string; note: string | null; duration_seconds: number | null; status: string; created_at: Date;
+    automated_check: AutomatedCheckReport | null; ai_advisory: { summary: string; notes: { topic: string; note: string }[] } | null; ai_advisory_status: string;
   }>(`SELECT * FROM deal_content_submissions WHERE deal_id=$1 ORDER BY version DESC`, [deal.id]);
   const files = await sql.many<{ submission_id: string; id: string; storage_key: string; mime_type: string; file_name: string; size_bytes: number; upload_id: string; status: string }>(
     `SELECT f.submission_id, u.id, u.storage_key, u.mime_type, u.file_name, u.size_bytes, u.id AS upload_id, u.status
@@ -293,7 +297,7 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
     id: string; submission_id: string; reviewer_role: 'business' | 'admin'; decision: string; checklist: Record<string, boolean>; failed_items: string[]; comment: string | null; timestamp_seconds: number | null; created_at: Date;
   }>(`SELECT * FROM deal_reviews WHERE deal_id=$1 ORDER BY created_at`, [deal.id]);
 
-  const posts = await sql.many<{ id: string; url: string; platform: string; status: string; evidence_upload_ids: string[]; review_comment: string | null; posted_at: Date | null; created_at: Date }>(
+  const posts = await sql.many<{ id: string; url: string; platform: string; status: string; evidence_upload_ids: string[]; review_comment: string | null; posted_at: Date | null; created_at: Date; link_check: PostLinkCheck | null }>(
     `SELECT * FROM deal_post_links WHERE deal_id=$1 ORDER BY created_at DESC`,
     [deal.id],
   );
@@ -357,6 +361,11 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
       note: s.note,
       durationSeconds: s.duration_seconds,
       status: s.status as never,
+      automatedCheck: s.automated_check,
+      aiAdvisory:
+        viewer === 'creator'
+          ? null
+          : { status: s.ai_advisory_status as never, summary: s.ai_advisory?.summary ?? null, notes: s.ai_advisory?.notes ?? [] },
       createdAt: iso(s.created_at)!,
       files: files
         .filter((f) => f.submission_id === s.id)
@@ -379,6 +388,7 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
       url: p.url,
       platform: p.platform as never,
       status: p.status as never,
+      linkCheck: p.link_check,
       evidence: p.evidence_upload_ids.map((id) => ({ id, url: fileUrl(ctx, id) })),
       comment: p.review_comment,
       postedAt: iso(p.posted_at),
@@ -441,6 +451,13 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
     myRating,
     canRate: viewer !== 'admin' && deal.status === 'completed' && !myRating,
     fundedAt: iso(deal.funded_at),
+    payoutAvailableAt: deal.status === 'payout_pending' ? iso(deal.payout_available_at) : null,
+    canCashOut:
+      viewer === 'creator' &&
+      deal.status === 'payout_pending' &&
+      !!deal.payout_available_at &&
+      deal.payout_available_at.getTime() <= Date.now() &&
+      (await getSetting(sql, 'payout_release')).creatorCashOut,
   };
 }
 

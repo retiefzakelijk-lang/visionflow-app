@@ -6,6 +6,8 @@ import type { PaymentProvider } from './providers/payments/types';
 import type { EmailProvider } from './providers/email';
 import type { PushProvider } from './providers/push';
 import type { UrlSigner } from './lib/signed-urls';
+import type { ContentAdvisor, SpellChecker } from './providers/content-review';
+import type { SocialVerificationProvider } from './providers/social';
 
 export interface AppContext {
   cfg: Config;
@@ -16,6 +18,9 @@ export interface AppContext {
   email: EmailProvider;
   push: PushProvider;
   signer: UrlSigner;
+  spell: SpellChecker;
+  contentAdvisor: ContentAdvisor;
+  socialVerification: SocialVerificationProvider;
   log: { info: (m: string) => void; warn: (m: string) => void; error: (m: string | object) => void };
 }
 

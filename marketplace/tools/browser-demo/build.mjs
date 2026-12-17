@@ -17,6 +17,11 @@ function aliases(browser) {
       b.onResolve({ filter: /^@fastify\// }, () => to('shims/noop-plugin.ts'));
       b.onResolve({ filter: /^pg$/ }, () => to('shims/pg.ts'));
       b.onResolve({ filter: /providers\/storage\/local$/ }, () => to('runtime/memory-storage.ts'));
+      // Spell-check dictionary as bundled text; the optional AI advisor is never configured in the demo.
+      const dict = path.resolve(here, '../../node_modules/dictionary-en');
+      b.onResolve({ filter: /^dictionary-en$/ }, () => to('shims/dictionary-en.ts'));
+      b.onResolve({ filter: /^dict-en-(aff|dic)$/ }, (a) => ({ path: path.join(dict, `index.${a.path.slice(-3)}`) }));
+      b.onResolve({ filter: /^@anthropic-ai\/sdk/ }, (a) => ({ path: a.path, external: true }));
       if (!browser) return;
       b.onResolve({ filter: /lib\/signed-urls\?real$/ }, () => ({ path: path.join(api, 'lib/signed-urls.ts') }));
       b.onResolve({ filter: /lib\/signed-urls$/ }, () => to('runtime/demo-signer.ts'));
@@ -35,6 +40,7 @@ if (step === 'seed' || step === 'all') {
     bundle: true, platform: 'node', format: 'esm', target: 'node20',
     outfile: path.join(here, '.build/seed.mjs'),
     external: ['@electric-sql/pglite', '@electric-sql/pglite/*'],
+    loader: { '.aff': 'text', '.dic': 'text' },
     banner: { js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
     plugins: [aliases(false)], logLevel: 'warning',
   });
@@ -49,7 +55,7 @@ if (step === 'runtime' || step === 'all') {
     inject: [path.join(here, 'shims/globals.ts')],
     define: { 'process.env.NODE_ENV': '"production"' },
     minify: true, legalComments: 'none',
-    loader: { '.wasm': 'file', '.data': 'file' },
+    loader: { '.wasm': 'file', '.data': 'file', '.aff': 'text', '.dic': 'text' },
     plugins: [aliases(true)], logLevel: 'warning',
   });
 }

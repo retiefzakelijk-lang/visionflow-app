@@ -36,6 +36,15 @@ describe('deal state machine', () => {
     expect(nextDealStatus('content_approved', 'release_for_payout', 'admin')).toBe('payout_pending');
   });
 
+  it('the system can release approved work into the cash-out hold; deal parties cannot', () => {
+    expect(nextDealStatus('content_approved', 'release_for_payout', 'system')).toBe('payout_pending');
+    expect(nextDealStatus('live_post_confirmed', 'release_for_payout', 'system')).toBe('payout_pending');
+    for (const actor of ['business', 'creator'] as const) {
+      expect(canTransition('content_approved', 'release_for_payout', actor)).toBe(false);
+    }
+    expect(() => nextDealStatus('disputed', 'release_for_payout', 'system')).toThrow();
+  });
+
   it('only the system can confirm payment (never a client)', () => {
     for (const actor of ['business', 'creator', 'admin'] as const) {
       expect(() => nextDealStatus('payment_pending', 'confirm_payment', actor)).toThrow(DealTransitionError);

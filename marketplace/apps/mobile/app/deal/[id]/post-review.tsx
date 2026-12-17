@@ -69,7 +69,7 @@ function PostReview({ deal }: { deal: DealDetailDTO }) {
       }
     >
       <Stack.Screen options={{ title: 'Check live post' }} />
-      <Text muted>Open the link and check the post matches the approved content. Confirming does not release payment by itself; our team checks release conditions first.</Text>
+      <Text muted>Open the link and check the post matches the approved content and is public. Confirming moves the creator's payment toward release. Until it is paid out, you can still open a dispute from the deal.</Text>
       {error ? <Banner tone="danger" body={error} /> : null}
       <Card onPress={() => openLink(link.url)} accessibilityLabel="Open the post">
         <View style={{ gap: space.sm }}>

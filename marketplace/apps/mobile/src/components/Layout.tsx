@@ -25,8 +25,12 @@ export function Section({ title, action, children, subtitle }: { title: string; 
   );
 }
 
-export function Row({ children, gap = space.sm, style }: { children: ReactNode; gap?: number; style?: object }) {
-  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
+export function Row({ children, gap = space.sm, style, accessibilityLabel }: { children: ReactNode; gap?: number; style?: object; accessibilityLabel?: string }) {
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]} accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel}>
+      {children}
+    </View>
+  );
 }
 
 export function Divider() {

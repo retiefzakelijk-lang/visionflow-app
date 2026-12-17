@@ -17,6 +17,22 @@ export interface ComplianceSettings {
   requireBusinessReviewBeforeOffers: boolean;
 }
 
+export interface ContentCheckSettings {
+  /** Send a submission back to the creator when an objective rule fails (missing tag, too long...). */
+  autoDeclineOnRuleFailures: boolean;
+  spellCheck: boolean;
+  /** Spelling is advisory unless this is on. */
+  blockOnSpelling: boolean;
+  /** Ask the AI advisory provider for notes. Advisory only; it never approves or declines. */
+  aiAdvisory: boolean;
+}
+export interface PayoutReleaseSettings {
+  /** Let the creator start the payout themselves once the hold ends. */
+  creatorCashOut: boolean;
+  /** Days between approval (or a confirmed live post) and cash out becoming available. */
+  holdDays: number;
+}
+
 const DEFAULTS = {
   fees: DEFAULT_FEE_SETTINGS,
   review_workflow: {
@@ -33,6 +49,8 @@ const DEFAULTS = {
     refundPolicyUrl: 'https://example.com/refunds',
     disclosureGuidance: '',
   } as LegalSettings,
+  content_checks: { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false } as ContentCheckSettings,
+  payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
   compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;

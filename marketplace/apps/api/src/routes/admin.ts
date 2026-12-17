@@ -677,11 +677,12 @@ export async function adminRoutes(app: FastifyInstance) {
   // ---------------- Settings ----------------
   app.get('/admin/settings', async (req) => {
     requireStaff(req, 'settings.manage');
-    const [fees, reviewWorkflow, brand, legal, compliance, flags] = await Promise.all([
-      getSetting(sql, 'fees'), getSetting(sql, 'review_workflow'), getSetting(sql, 'brand'), getSetting(sql, 'legal'), getSetting(sql, 'compliance'), getFeatureFlags(sql),
+    const [fees, reviewWorkflow, brand, legal, compliance, contentChecks, payoutRelease, flags] = await Promise.all([
+      getSetting(sql, 'fees'), getSetting(sql, 'review_workflow'), getSetting(sql, 'brand'), getSetting(sql, 'legal'), getSetting(sql, 'compliance'),
+      getSetting(sql, 'content_checks'), getSetting(sql, 'payout_release'), getFeatureFlags(sql),
     ]);
     const flagRows = await sql.many(`SELECT key, enabled, description FROM feature_flags ORDER BY key`);
-    return { fees, reviewWorkflow, brand, legal, compliance, featureFlags: flags, featureFlagDetails: flagRows, paymentMode: paymentMode(ctx), provider: ctx.payments.name };
+    return { fees, reviewWorkflow, brand, legal, compliance, contentChecks, payoutRelease, aiAdvisoryConfigured: ctx.contentAdvisor.configured, featureFlags: flags, featureFlagDetails: flagRows, paymentMode: paymentMode(ctx), provider: ctx.payments.name };
   });
 
   app.put('/admin/settings/fees', async (req) => {
@@ -710,7 +711,7 @@ export async function adminRoutes(app: FastifyInstance) {
     return input;
   });
 
-  const simpleSetting = (key: 'brand' | 'legal' | 'compliance', schema: z.ZodType) =>
+  const simpleSetting = (key: 'brand' | 'legal' | 'compliance' | 'content_checks', schema: z.ZodType) =>
     app.put(`/admin/settings/${key}`, async (req) => {
       const staff = requireStaff(req, 'settings.manage');
       const input = parse(schema, req.body);
@@ -723,6 +724,22 @@ export async function adminRoutes(app: FastifyInstance) {
   simpleSetting('brand', z.object({ name: z.string().min(2).max(60), supportEmail: z.string().email(), primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/), accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/) }));
   simpleSetting('legal', z.object({ termsUrl: z.string().url(), privacyUrl: z.string().url(), refundPolicyUrl: z.string().url(), disclosureGuidance: z.string().max(2000), permitRequirement: z.string().max(200) }));
   simpleSetting('compliance', z.object({ requirePermitForActivation: z.boolean(), showPermitStatusPublicly: z.boolean(), requireBusinessReviewBeforeOffers: z.boolean() }));
+
+  simpleSetting('content_checks', z.object({ autoDeclineOnRuleFailures: z.boolean(), spellCheck: z.boolean(), blockOnSpelling: z.boolean(), aiAdvisory: z.boolean() }));
+
+  // When creators can cash out moves money, so it needs the explicit payout permission too.
+  app.put('/admin/settings/payout_release', async (req) => {
+    const staff = requireStaff(req, 'settings.manage');
+    requireStaff(req, 'finance.payout');
+    const input = parse(z.object({ creatorCashOut: z.boolean(), holdDays: z.number().int().min(0).max(30), reason: z.string().trim().min(5).max(500) }), req.body);
+    const { reason, ...value } = input;
+    const before = await getSetting(sql, 'payout_release');
+    await ctx.db.tx(async (tx) => {
+      await setSetting(tx, 'payout_release', value, staff.id);
+      await audit(tx, act(req, staff), 'settings.payout_release_updated', 'platform_settings', null, { before, after: value, reason });
+    });
+    return value;
+  });
 
   app.put('/admin/feature-flags/:key', async (req) => {
     const staff = requireStaff(req, 'settings.manage');

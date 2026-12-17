@@ -1,3 +1,5 @@
+import type { AutomatedCheckReport } from './content-checks';
+import type { PostLinkCheck } from './post-links';
 /**
  * Response DTOs returned by the API. These are the contract between apps/api and the
  * mobile app / admin console. All money fields are integer minor units (fils).
@@ -244,7 +246,15 @@ export interface ContentSubmissionDTO {
   platform: Platform;
   note: string | null;
   durationSeconds: number | null;
-  status: 'submitted' | 'platform_flagged' | 'in_review' | 'changes_requested' | 'approved' | 'superseded';
+  status: 'submitted' | 'platform_flagged' | 'in_review' | 'changes_requested' | 'approved' | 'superseded' | 'auto_declined';
+  /** Report from the automatic rule checks run when this version was submitted. */
+  automatedCheck: AutomatedCheckReport | null;
+  /** Optional AI notes for the reviewer (business/admin only). Advisory; never a decision. */
+  aiAdvisory: {
+    status: 'not_requested' | 'pending' | 'done' | 'failed' | 'not_configured';
+    summary: string | null;
+    notes: { topic: string; note: string }[];
+  } | null;
   files: { id: string; url: string | null; mimeType: string; fileName: string; sizeBytes: number }[];
   createdAt: string;
   reviews: {
@@ -264,6 +274,8 @@ export interface PostLinkDTO {
   url: string;
   platform: Platform;
   status: 'submitted' | 'confirmed' | 'flagged';
+  /** Automatic link check. Not proof the post is live unless verification is 'verified'. */
+  linkCheck: PostLinkCheck | null;
   evidence: { id: string; url: string | null }[];
   comment: string | null;
   postedAt: string | null;
@@ -354,6 +366,10 @@ export interface DealDetailDTO extends DealSummaryDTO {
   myRating: { stars: number; comment: string | null } | null;
   canRate: boolean;
   fundedAt: string | null;
+  /** When the creator can cash out (payout_pending only). */
+  payoutAvailableAt: string | null;
+  /** Server-computed: payout_pending, hold over, creator cash-out enabled. */
+  canCashOut: boolean;
 }
 
 export interface MessageDTO {
@@ -442,7 +458,14 @@ export interface ApplicationDTO {
 }
 
 export interface EarningsDTO {
+  /** Paid by the business, work not yet released (includes the cash-out hold). */
   pendingAmount: number;
+  /** Part of pendingAmount still in the cash-out hold. */
+  onHoldAmount: number;
+  /** Hold ended: the creator can cash out now. Not included in pendingAmount. */
+  availableAmount: number;
+  /** Whether creators start payouts themselves (platform setting). */
+  creatorCashOutEnabled: boolean;
   processingAmount: number;
   paidAmount: number;
   payoutAccountStatus: PayoutAccountStatus;
@@ -458,6 +481,9 @@ export interface EarningsDTO {
     status: 'awaiting_payment' | 'in_progress' | 'payout_pending' | 'payout_processing' | 'paid' | 'failed' | 'on_hold';
     date: string;
     providerReferenceMasked: string | null;
+    /** payout_pending only: when cash out becomes available. */
+    availableAt: string | null;
+    canCashOut: boolean;
   }[];
 }
 

@@ -1,7 +1,8 @@
 /**
  * Background jobs (single-instance MVP; move to a queue/cron worker when scaling out):
  *  - expire offers past their expiry time;
- *  - remind businesses about content reviews and escalate overdue reviews to the admin queue.
+ *  - remind businesses about content reviews and escalate overdue reviews to the admin queue;
+ *  - tell creators when the cash-out hold on a deal has ended (no money moves here).
  * Auto-approval is deliberately NOT implemented (spec §9.5) until legal/provider terms allow it.
  */
 import type { AppContext } from './context';
@@ -28,6 +29,19 @@ export async function runJobsOnce(ctx: AppContext) {
       const parties = await dealParties(sql, d);
       await notify(ctx, sql, parties.business_user_id, 'deadline_reminder', { reference: d.reference }, d.id);
       await audit(sql, { id: null, role: 'system' }, 'deal.review_overdue_escalated', 'deal', d.id);
+    });
+  }
+
+  const ready = await ctx.db.sql.many<{ id: string; business_id: string; creator_id: string; reference: string }>(
+    `SELECT d.id, d.business_id, d.creator_id, d.reference FROM deals d
+      WHERE d.status='payout_pending' AND d.payout_available_at <= now()
+        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.deal_id=d.id AND n.type='cash_out_available')
+      LIMIT 100`,
+  );
+  for (const d of ready) {
+    await ctx.db.tx(async (sql) => {
+      const parties = await dealParties(sql, d);
+      await notify(ctx, sql, parties.creator_user_id, 'cash_out_available', { reference: d.reference }, d.id);
     });
   }
 }

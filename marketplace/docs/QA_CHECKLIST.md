@@ -108,3 +108,17 @@ Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the m
 - [ ] Private uploads return 404 for other users. Signed URLs expire.
 - [ ] Admin cookies are httpOnly, Secure and SameSite=strict.
 - [ ] Rate limits trigger on repeated sign-in attempts.
+
+## 6. Manual: content checks and cash out
+
+- Submit a version with no caption. It is declined at once with a list of what to change, and
+  "Video declined" arrives in notifications and email. The revisions count does not change.
+- Submit a caption with a misspelling. The report suggests the correct word, but the version is
+  not blocked while `blockOnSpelling` is off.
+- Use "Check before submitting". The report shows, but nothing is stored.
+- Submit a profile URL as a post link. It is refused with the "open the post" message.
+- Approve UGC. The creator sees "Not ready for cash out yet" with the date, and an early cash
+  out is refused. After the hold, "Cash out to bank" starts the payout, and the audit log shows
+  `payout.cash_out_requested`.
+- Open a dispute during the hold. Cash out is refused.
+- Change the hold days in Admin without a reason. The change is refused.

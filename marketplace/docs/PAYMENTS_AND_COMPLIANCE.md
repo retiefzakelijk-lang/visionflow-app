@@ -131,7 +131,23 @@ Double-entry style postings in `ledger_entries`:
   - when the creator's payout account is not enabled (`PAYOUT_ACCOUNT_NOT_READY`).
 - A failed payout returns the deal to `payout_pending`, from where it can be retried. Only one
   active payout per deal is possible (partial unique index).
-- There is **no auto-approval** of content and no automatic payout. `autoApproveEnabled` is
+- **Creator cash out after a hold.** When the business approves content (or confirms the live
+  post), the system moves the deal to `payout_pending` and sets `deals.payout_available_at` to
+  approval time plus `payout_release.holdDays` (default 1 day). Until then the creator sees
+  "Not ready for cash out yet" with the date. After it, the creator can tap "Cash out to bank"
+  (`POST /deals/:id/cash-out`). That runs the same checks as a staff payout and is audited as
+  `payout.cash_out_requested`. The amount is always `quote.creatorPayout` from the server.
+  - Refusals: `CASH_OUT_OFF`, `NOT_READY_FOR_CASH_OUT`, `CASH_OUT_ON_HOLD`, plus every refusal
+    above.
+  - A dispute opened during the hold blocks cash out.
+  - Changing `payout_release` needs both `settings.manage` and `finance.payout`, plus a reason.
+    The change is audited with its before and after values.
+  - **Before production:** confirm with the payment provider and counsel that the provider
+    supports holding the funds and releasing them per deal on the platform's instruction, and
+    how fast it pays a UAE IBAN. See `docs/PAYMENT_PROVIDERS_UAE.md`. Switching
+    `creatorCashOut` off sends every payout back through staff.
+- There is **no auto-approval** of content, and nothing is paid out without a request from staff
+  or the creator. `autoApproveEnabled` is
   validated to stay `false` until the provider terms and legal terms support it. Overdue reviews
   are escalated to staff instead.
 
@@ -144,6 +160,23 @@ Double-entry style postings in `ledger_entries`:
 - Disputes freeze the payout and notify both parties. Resolution is a **human decision** by staff
   with `disputes.manage` (and `finance.refund` when money moves). No AI system decides a financial
   dispute. Every resolution is written to the audit log.
+
+## 7a. Automatic content checks
+
+- On submission the server runs `runContentChecks` (`packages/shared/src/content-checks.ts`)
+  against the agreed terms. It checks the required tags, hashtags, promo code, disclosure
+  text, video length, and the spelling of the caption (Hunspell en-US).
+- If an objective rule fails and `content_checks.autoDeclineOnRuleFailures` is on, the version
+  is stored as `auto_declined`. The creator then gets a "Video declined" notification and email
+  listing what to change. This does not use one of the creator's revisions, and the deal status
+  does not change. Spelling only blocks when `blockOnSpelling` is on.
+- Passing versions go to the business as before. The business makes the approval decision.
+- **AI advisory (optional, off by default).** With `ANTHROPIC_API_KEY` set on the server and
+  `content_checks.aiAdvisory` on, Claude reads the caption and image files against the brief.
+  It writes notes for the business only. Its notes never approve, decline or move money.
+- **Live post verification** is not connected. The server checks that a post link has the right
+  platform and the shape of a post link (`checkPostUrl`). The business still opens the link to
+  confirm the post is live.
 
 ## 8. Compliance boundaries (configurable, to be confirmed by advisers)
 
@@ -163,6 +196,8 @@ change without a code change:
 
 ## 9. What is needed to go live
 
+0. Answers from the payment providers to the questions in `docs/PAYMENT_PROVIDERS_UAE.md`,
+   and a UAE regulatory lawyer's view on the hold-then-release flow.
 1. A contract with a payment partner that supports marketplace payments and payouts in AED for
    UAE businesses and creators.
 2. An adapter implementing `PaymentProvider`, with tests that mirror `payments.test.ts`.

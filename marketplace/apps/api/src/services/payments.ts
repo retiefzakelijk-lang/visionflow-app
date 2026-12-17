@@ -471,6 +471,31 @@ export async function refundPayment(ctx: AppContext, admin: AuthUser, paymentId:
 
 // ---------------- Payouts ----------------
 export async function initiatePayout(ctx: AppContext, admin: AuthUser, dealId: string, reason: string, ip?: string) {
+  return createPayout(ctx, admin, 'admin', dealId, reason, ip);
+}
+
+/**
+ * The creator cashes out their own deal once the hold has ended. Only from payout_pending,
+ * which the system enters after approval (UGC) or a confirmed live post, and never during a
+ * dispute. The amount is always the server-side creator payout from the fee snapshot.
+ */
+export async function creatorCashOut(ctx: AppContext, creator: AuthUser, dealId: string, ip?: string) {
+  const deal = await ctx.db.sql.maybe<{ creator_id: string; status: string; payout_available_at: Date | null }>(
+    `SELECT creator_id, status, payout_available_at FROM deals WHERE id=$1`,
+    [dealId],
+  );
+  if (!deal || !creator.creatorId || deal.creator_id !== creator.creatorId) throw forbidden('Only the creator on this deal can cash out');
+  const release = await getSetting(ctx.db.sql, 'payout_release');
+  if (!release.creatorCashOut) throw conflict('CASH_OUT_OFF', 'Cash out is handled by our team for now. You will be notified when the payout is sent.');
+  if (deal.status !== 'payout_pending') throw conflict('NOT_READY_FOR_CASH_OUT', 'This deal is not ready for cash out yet');
+  if (!deal.payout_available_at || deal.payout_available_at.getTime() > Date.now()) {
+    throw conflict('CASH_OUT_ON_HOLD', 'Not ready for cash out yet', deal.payout_available_at ? { availableAt: deal.payout_available_at.toISOString() } : undefined);
+  }
+  return createPayout(ctx, creator, 'creator', dealId, 'Creator cash out', ip);
+}
+
+async function createPayout(ctx: AppContext, initiator: AuthUser, kind: 'admin' | 'creator', dealId: string, reason: string, ip?: string) {
+  const admin = initiator;
   const prepared = await ctx.db.tx(async (sql) => {
     let deal = await lockDeal(sql, dealId);
     if (isPayoutFrozen(deal.status)) throw conflict('PAYOUT_FROZEN', 'Payouts are frozen while a dispute or hold is active');
@@ -492,7 +517,7 @@ export async function initiatePayout(ctx: AppContext, admin: AuthUser, dealId: s
       throw conflict('PAYOUT_ACCOUNT_NOT_READY', "The creator's payout setup is not complete");
     }
     const actor = { userId: admin.id, role: 'admin' as const };
-    if (deal.status === 'content_approved' || deal.status === 'live_post_confirmed') {
+    if (kind === 'admin' && (deal.status === 'content_approved' || deal.status === 'live_post_confirmed')) {
       deal = await transitionDeal(sql, deal, 'release_for_payout', actor, { description: 'Release conditions checked by our team' });
     }
     if (deal.status !== 'payout_pending') throw conflict('INVALID_TRANSITION', 'This deal is not ready for payout');
@@ -502,7 +527,10 @@ export async function initiatePayout(ctx: AppContext, admin: AuthUser, dealId: s
       `INSERT INTO payouts (deal_id, creator_id, amount, provider, status, idempotency_key, initiated_by) VALUES ($1,$2,$3,$4,'pending',$5,$6) RETURNING *`,
       [deal.id, deal.creator_id, payment.creator_payout, ctx.payments.name, randomUUID(), admin.id],
     );
-    await audit(sql, { id: admin.id, role: admin.role, ip }, 'payout.initiated', 'deal', deal.id, { payoutId: payout.id, amount: payout.amount, reason });
+    if (kind === 'creator' && (!deal.payout_available_at || deal.payout_available_at.getTime() > Date.now())) {
+      throw conflict('CASH_OUT_ON_HOLD', 'Not ready for cash out yet');
+    }
+    await audit(sql, { id: admin.id, role: admin.role, ip }, kind === 'creator' ? 'payout.cash_out_requested' : 'payout.initiated', 'deal', deal.id, { payoutId: payout.id, amount: payout.amount, reason });
     return { payout, accountRef: account.provider_account_id, deal };
   });
 

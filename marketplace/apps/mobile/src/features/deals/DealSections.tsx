@@ -13,6 +13,7 @@ import {
   type PostLinkDTO,
 } from '@cm/shared';
 import { Card, KeyValue, Row, SourceBadge, StatusChip, Text } from '@/components';
+import { AdvisoryNotes, CheckReport } from '@/features/content/CheckReport';
 import { MediaViewer, Thumb } from '@/features/content/MediaView';
 import { openLink } from '@/features/LegalLinks';
 import { formatCompactNumber, formatDate, formatDateTime, humanize, relativeTime } from '@/lib/format';
@@ -85,10 +86,25 @@ export function PaymentSection({ deal }: { deal: DealDetailDTO }) {
 }
 
 function submissionTone(s: ContentSubmissionDTO['status']) {
-  return s === 'approved' ? 'success' : s === 'changes_requested' || s === 'platform_flagged' ? 'danger' : s === 'superseded' ? 'neutral' : 'warning';
+  return s === 'approved' ? 'success' : s === 'changes_requested' || s === 'platform_flagged' || s === 'auto_declined' ? 'danger' : s === 'superseded' ? 'neutral' : 'warning';
 }
 
-export function SubmissionsSection({ submissions, revisionsUsed, revisionsIncluded }: { submissions: ContentSubmissionDTO[]; revisionsUsed: number; revisionsIncluded: number }) {
+const SUBMISSION_LABELS: Partial<Record<ContentSubmissionDTO['status'], string>> = {
+  auto_declined: 'Declined by checks',
+  in_review: 'With the business',
+};
+
+export function SubmissionsSection({
+  submissions,
+  revisionsUsed,
+  revisionsIncluded,
+  viewer: viewerRole = 'business',
+}: {
+  submissions: ContentSubmissionDTO[];
+  revisionsUsed: number;
+  revisionsIncluded: number;
+  viewer?: 'business' | 'creator' | 'admin';
+}) {
   const [viewer, setViewer] = useState<{ uri: string | null; mimeType: string; caption?: string | null } | null>(null);
   const { width } = useWindowDimensions();
   const size = Math.floor((Math.min(width, 520) - screenPadding * 2 - space.lg * 2 - space.sm * 2) / 3);
@@ -103,7 +119,7 @@ export function SubmissionsSection({ submissions, revisionsUsed, revisionsInclud
           <View style={{ gap: space.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Text variant="bodyStrong">Version {s.version}</Text>
-              <StatusChip label={humanize(s.status)} tone={submissionTone(s.status)} />
+              <StatusChip label={SUBMISSION_LABELS[s.status] ?? humanize(s.status)} tone={submissionTone(s.status)} />
             </Row>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               {s.files.map((f) => (
@@ -121,6 +137,10 @@ export function SubmissionsSection({ submissions, revisionsUsed, revisionsInclud
             <Text variant="caption" muted>
               {PLATFORM_LABELS[s.platform]} · submitted {formatDateTime(s.createdAt)}
             </Text>
+            {s.automatedCheck && (s === submissions[0] || s.status === 'auto_declined') && (s.status === 'auto_declined' || viewerRole !== 'creator') ? (
+              <CheckReport report={s.automatedCheck} audience={viewerRole === 'creator' ? 'creator' : 'business'} compact />
+            ) : null}
+            {s === submissions[0] && viewerRole !== 'creator' ? <AdvisoryNotes advisory={s.aiAdvisory} /> : null}
             {s.reviews.map((r) => (
               <View key={r.id} style={{ backgroundColor: r.decision === 'approve' ? colors.successBg : colors.warningBg, borderRadius: 10, padding: space.md, gap: 4 }}>
                 <Text variant="smallStrong">
@@ -159,6 +179,12 @@ export function PostLinksSection({ links }: { links: PostLinkDTO[] }) {
             <Text variant="caption" muted>
               {l.evidence.length} screenshot{l.evidence.length === 1 ? '' : 's'} · submitted {formatDateTime(l.createdAt)}
             </Text>
+            {l.linkCheck ? (
+              <Text variant="caption" muted>
+                Link checked: a {PLATFORM_LABELS[l.platform]} post link.{' '}
+                {l.linkCheck.verification === 'verified' ? 'Confirmed live through the platform.' : l.linkCheck.verificationDetail}
+              </Text>
+            ) : null}
             {l.comment ? <Text variant="small">Business note: {l.comment}</Text> : null}
           </View>
         </Card>

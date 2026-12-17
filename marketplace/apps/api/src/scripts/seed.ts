@@ -164,9 +164,9 @@ async function main() {
     const s = await api.req<{ checkoutUrl: string }>('POST', `/v1/deals/${d.id}/checkout`, biz.token, { expectedTotal: q.quote.businessTotal, agreeToTerms: true, idempotencyKey: randomUUID() });
     await api.form(`/sandbox/checkout/${s.checkoutUrl.split('/').pop()}/complete`, 'outcome=succeeded');
   }
-  async function submit(c: (typeof creators)[string], d: DealDetailDTO) {
+  async function submit(c: (typeof creators)[string], d: DealDetailDTO, caption = '#dubaieats Weekend brunch at @palmandbean #ad') {
     const f = await api.upload(c.token, 'content', MP4, 'video/mp4', d.id);
-    return api.req<DealDetailDTO>('POST', `/v1/deals/${d.id}/submissions`, c.token, { uploadIds: [f], platform: c.def.platform, caption: '#dubaieats Weekend brunch at @palmandbean #ad' });
+    return api.req<DealDetailDTO>('POST', `/v1/deals/${d.id}/submissions`, c.token, { uploadIds: [f], platform: c.def.platform, caption, durationSeconds: 32 });
   }
   const { layla, omar, nadia, sara } = creators as Record<'layla' | 'omar' | 'nadia' | 'sara', (typeof creators)[string]>;
 
@@ -181,6 +181,8 @@ async function main() {
   const l1 = await accept(layla, await offer(layla));
   await pay(l1);
   await api.req('POST', `/v1/deals/${l1.id}/start`, layla.token);
+  // Her first version missed the agreed tags and disclosure, so the automatic checks sent it back.
+  await submit(layla, l1, 'Weekend brunch at Palm and Bean was amazng, the pancakes are a must');
 
   // 4. Waiting for business review: Sara (UGC-only).
   const s1 = await accept(sara, await offer(sara));
@@ -190,7 +192,7 @@ async function main() {
   // 5. Completed: Layla, full lifecycle with creator-submitted stats.
   const l2 = await accept(layla, await offer(layla, { hashtags: ['dubaieats', 'brunch'] }));
   await pay(l2);
-  let d = await submit(layla, l2);
+  let d = await submit(layla, l2, '#dubaieats #brunch Weekend brunch at @palmandbean #ad');
   d = await api.req<DealDetailDTO>('POST', `/v1/deals/${l2.id}/review`, biz.token, { decision: 'approve', submissionId: d.submissions[0]!.id, checklist: {} });
   const ev = await api.upload(layla.token, 'post_evidence', solidPng('#C96F4A', 60, 120), 'image/png', l2.id);
   d = await api.req<DealDetailDTO>('POST', `/v1/deals/${l2.id}/post-links`, layla.token, { url: 'https://instagram.com/p/sample-demo-post', platform: 'instagram', evidenceUploadIds: [ev] });
@@ -206,6 +208,15 @@ async function main() {
   await pay(o2);
   await submit(omar, o2);
   await api.req('POST', `/v1/deals/${o2.id}/disputes`, biz.token, { reason: 'content_not_as_agreed', description: 'Sample dispute: the video does not show the café as agreed in the brief.' });
+
+  // 7 & 8. Approved UGC (Sara): one still in the one-day cash-out hold, one ready to cash out.
+  for (const ready of [false, true]) {
+    const s2 = await accept(sara, await offer(sara));
+    await pay(s2);
+    const sd = await submit(sara, s2);
+    await api.req('POST', `/v1/deals/${s2.id}/review`, biz.token, { decision: 'approve', submissionId: sd.submissions[0]!.id, checklist: {} });
+    if (ready) await sql.exec(`UPDATE deals SET payout_available_at = now() - interval '2 hours' WHERE id=$1`, [s2.id]);
+  }
 
   // ---- flag everything as demo data ----
   await sql.exec(`UPDATE users SET is_demo=true WHERE email LIKE $1`, [`%@${DEMO_DOMAIN}`]);

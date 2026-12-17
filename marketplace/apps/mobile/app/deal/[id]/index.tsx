@@ -233,6 +233,8 @@ function DealView({ deal, refreshing, onRefresh, sandbox }: { deal: DealDetailDT
         </View>
       </Card>
 
+      {viewer === 'creator' && deal.status === 'payout_pending' ? <CashOutCard deal={deal} onDone={(fresh) => invalidate(deal.id, fresh)} /> : null}
+
       {sandbox && (deal.status === 'accepted_pending_payment' || deal.status === 'payment_pending') ? <SandboxBanner compact /> : null}
       {deal.dispute ? <DisputeCard dispute={deal.dispute} /> : null}
 
@@ -276,7 +278,7 @@ function DealView({ deal, refreshing, onRefresh, sandbox }: { deal: DealDetailDT
 
       {isFundedOrLater(deal.status) || deal.submissions.length ? (
         <Section title="Content">
-          <SubmissionsSection submissions={deal.submissions} revisionsUsed={deal.revisionsUsed} revisionsIncluded={deal.revisionsIncluded} />
+          <SubmissionsSection submissions={deal.submissions} revisionsUsed={deal.revisionsUsed} revisionsIncluded={deal.revisionsIncluded} viewer={deal.viewerRole} />
         </Section>
       ) : null}
 
@@ -352,5 +354,55 @@ function DealView({ deal, refreshing, onRefresh, sandbox }: { deal: DealDetailDT
         </View>
       </Sheet>
     </Screen>
+  );
+}
+
+/** Creator cash out (after the hold). The amount comes from the server's fee snapshot. */
+function CashOutCard({ deal, onDone }: { deal: DealDetailDTO; onDone: (fresh: DealDetailDTO) => void }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const amount = deal.quote?.creatorPayout ?? 0;
+  const cashOut = useMutation({
+    mutationFn: () => api.post<DealDetailDTO>(`/v1/deals/${deal.id}/cash-out`),
+    onSuccess: (fresh) => {
+      onDone(fresh);
+      toast('Cash out started. Our payment partner sends it to your bank account.');
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+  return (
+    <Card>
+      <View style={{ gap: space.md }}>
+        <View style={{ gap: 4 }}>
+          <Text variant="caption" muted style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+            Your earnings
+          </Text>
+          <Text variant="title">{formatAED(amount)}</Text>
+          {deal.canCashOut ? (
+            <Text variant="small" color={colors.success}>
+              Cash out available
+            </Text>
+          ) : (
+            <Text variant="small" muted testID="cash-out-hold">
+              Not ready for cash out yet{deal.payoutAvailableAt ? ` · available from ${formatDateTime(deal.payoutAvailableAt)}` : ''}
+            </Text>
+          )}
+        </View>
+        <Button
+          label="Cash out to bank"
+          disabled={!deal.canCashOut || cashOut.isPending}
+          loading={cashOut.isPending}
+          testID="cash-out"
+          onPress={async () => {
+            const ok = await confirm({
+              title: `Cash out ${formatAED(amount)}?`,
+              body: 'Our payment partner sends it to the bank account you set up for payouts. Banks usually take 1 to 3 working days.',
+              confirmLabel: 'Cash out',
+            });
+            if (ok) cashOut.mutate();
+          }}
+        />
+      </View>
+    </Card>
   );
 }

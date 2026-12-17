@@ -52,6 +52,14 @@ pnpm --filter @cm/api db:reset   # local only: drop, migrate, seed demo data
 - `deal_deliverables`, `deal_requirements`, `deal_activity_events` (history).
 - `deal_content_submissions` (immutable versions), `deal_content_files`, `deal_reviews`.
 - `deal_post_links`, `deal_metrics_snapshots`, `deal_ratings`.
+- Migration `0005_content_checks_and_cash_out`:
+  - `deal_content_submissions.status` gains `auto_declined`.
+  - `deal_content_submissions` gains `automated_check` (jsonb report), `ai_advisory` (jsonb)
+    and `ai_advisory_status`.
+  - `deals.payout_available_at` stores when creator cash out opens.
+  - `deal_post_links.link_check` stores the link check result.
+  - New settings `content_checks` and `payout_release`.
+  - New notification templates `content_declined` and `cash_out_available`.
 
 **Messaging and safety:** `conversations`, `messages`, `conversation_reads`, `reports`,
 `user_blocks`.

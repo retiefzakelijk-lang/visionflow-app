@@ -31,6 +31,8 @@ const schema = z.object({
   /** Per-IP limit for sign-in, registration and code endpoints. */
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).optional(),
+  /** Optional, server only. Enables AI advisory notes for reviewers when the admin also turns them on. */
+  ANTHROPIC_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
   RUN_JOBS: z
     .enum(['true', 'false'])
     .default('true')

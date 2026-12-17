@@ -73,7 +73,9 @@ describe('complete marketplace flow (posted deliverable)', () => {
     deal = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/post-links`, creator.token, { url: 'https://instagram.com/p/abc123', platform: 'instagram', evidenceUploadIds: [ev.uploadId] }));
     expect(deal.status).toBe('live_post_submitted');
     deal = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/post-links/review`, business.token, { postLinkId: deal.postLinks[0]!.id, decision: 'confirm' }));
-    expect(deal.status).toBe('live_post_confirmed');
+    // Confirmed live post: earnings enter the one-day cash-out hold.
+    expect(deal.status).toBe('payout_pending');
+    expect(deal.payoutAvailableAt).not.toBeNull();
 
     // creator-submitted stats with evidence
     const mev = await upload(app, creator.token, 'metrics_evidence', { dealId: deal.id });
@@ -82,7 +84,7 @@ describe('complete marketplace flow (posted deliverable)', () => {
 
     // 13 & 14: admin reviews and initiates payout (sandbox); provider confirms via webhook
     const adminView = await expectOk(call<{ deal: DealDetailDTO }>(app, 'GET', `/v1/admin/deals/${deal.id}`, admin.token));
-    expect(adminView.deal.status).toBe('live_post_confirmed');
+    expect(adminView.deal.status).toBe('payout_pending');
     const payout = await expectOk(call<{ payoutId: string; status: string }>(app, 'POST', `/v1/admin/deals/${deal.id}/payout`, admin.token, { reason: 'Release conditions met', confirm: true }));
     expect(payout.status).toBe('processing');
     deal = await getDeal(app, creator.token, deal.id);
@@ -126,7 +128,7 @@ describe('complete marketplace flow (posted deliverable)', () => {
     const f = await upload(app, creator.token, 'content', { mime: 'video/mp4', bytes: MP4, dealId: deal.id });
     deal = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/submissions`, creator.token, { uploadIds: [f.uploadId], platform: 'instagram' }));
     deal = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/review`, business.token, { decision: 'approve', submissionId: deal.submissions[0]!.id, checklist: {} }));
-    expect(deal.status).toBe('content_approved');
+    expect(deal.status).toBe('payout_pending');
     const post = await call(app, 'POST', `/v1/deals/${deal.id}/post-links`, creator.token, { url: 'https://instagram.com/p/x', platform: 'instagram' });
     expect(post.status).toBe(409);
     const payout = await expectOk(call<{ status: string }>(app, 'POST', `/v1/admin/deals/${deal.id}/payout`, admin.token, { reason: 'UGC delivered', confirm: true }));

@@ -174,6 +174,8 @@ export const NOTIFICATION_TYPES = [
   'content_submitted',
   'revision_requested',
   'content_approved',
+  'content_declined',
+  'cash_out_available',
   'post_submitted',
   'post_confirmed',
   'payout_initiated',

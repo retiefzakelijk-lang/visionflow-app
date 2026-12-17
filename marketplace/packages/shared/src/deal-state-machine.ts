@@ -53,7 +53,7 @@ export const DEAL_ACTIONS = [
   'submit_post',
   'flag_post',
   'confirm_post',
-  'release_for_payout', // admin, after release conditions are met
+  'release_for_payout', // admin, or system after approval when creator cash-out is on (hold applies)
   'start_payout', // system: payout created at provider
   'payout_failed', // system
   'complete', // system: payout confirmed by provider
@@ -118,7 +118,7 @@ export const DEAL_TRANSITIONS: Record<DealAction, TransitionRule> = {
   submit_post: { from: ['awaiting_live_post'], to: 'live_post_submitted', actors: ['creator'] },
   flag_post: { from: ['live_post_submitted'], to: 'awaiting_live_post', actors: ['business'] },
   confirm_post: { from: ['live_post_submitted'], to: 'live_post_confirmed', actors: ['business'] },
-  release_for_payout: { from: ['content_approved', 'live_post_confirmed'], to: 'payout_pending', actors: ['admin'] },
+  release_for_payout: { from: ['content_approved', 'live_post_confirmed'], to: 'payout_pending', actors: ['admin', 'system'] },
   start_payout: { from: ['payout_pending'], to: 'payout_processing', actors: ['system'] },
   payout_failed: { from: ['payout_processing'], to: 'payout_pending', actors: ['system'] },
   complete: { from: ['payout_processing'], to: 'completed', actors: ['system'] },
@@ -272,6 +272,7 @@ const EXPLANATIONS_FOR: Record<'business' | 'creator', Partial<Record<DealStatus
     in_progress: 'You are working on the content. Upload it when it is ready.',
     changes_requested: 'The business asked for changes within the agreed revisions. Upload a new version.',
     awaiting_live_post: 'Publish the approved content, then submit the post link.',
+    payout_pending: 'Your earnings are held for a short time after approval, then you can cash out to your bank account.',
   },
 };
 
@@ -344,6 +345,7 @@ export function nextStepLabel(
     case 'live_post_confirmed':
       return 'Waiting for release check';
     case 'payout_pending':
+      return mine('Payout in progress', 'Cash out when available');
     case 'payout_processing':
       return mine('Payout in progress', 'Payout in progress');
     case 'disputed':

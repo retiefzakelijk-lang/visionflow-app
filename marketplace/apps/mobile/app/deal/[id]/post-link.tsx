@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { ImagePlus } from 'lucide-react-native';
-import { PLATFORMS, PLATFORM_LABELS, type DealDetailDTO, type Platform } from '@cm/shared';
+import { PLATFORMS, PLATFORM_LABELS, checkPostUrl, type DealDetailDTO, type Platform } from '@cm/shared';
 import { api, errorMessage } from '@/api';
 import { useInvalidateDeal } from '@/api/queries';
 import { Banner, Button, Field, FieldLabel, OptionGroup, Screen, Section, Text, useToast } from '@/components';
@@ -39,8 +39,10 @@ function PostLinkForm({ deal }: { deal: DealDetailDTO }) {
 
   const onSubmit = () => {
     setError(null);
-    if (!/^https:\/\/\S+\.\S+/.test(url.trim())) {
-      setUrlError('Use the public https:// link to the post.');
+    // Same check the server runs; the server result is what counts.
+    const check = checkPostUrl(url.trim(), platform);
+    if (check.status === 'fail') {
+      setUrlError(check.detail ?? 'Use the public https:// link to the post.');
       return;
     }
     setUrlError(undefined);

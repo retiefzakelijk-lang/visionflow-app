@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { DealDetailDTO } from '@cm/shared';
+import type { DealDetailDTO, EarningsDTO } from '@cm/shared';
 import { totpAt } from '../src/auth/totp';
 import {
   MP4, PNG, agreedDeal, call, createAdmin, createBusiness, createCreator, expectOk, getDeal, payDeal, register, sendOffer, setupApp, terms, upload,
@@ -16,7 +16,7 @@ afterAll(async () => app?.close());
 
 type Err = { error: { code: string; message: string } };
 
-async function fundedDeal(opts: { revisions?: number; deliveryMode?: 'posted' | 'ugc_only' } = {}) {
+async function fundedDeal(opts: { revisions?: number; deliveryMode?: 'posted' | 'ugc_only'; payoutReady?: boolean } = {}) {
   const business = await createBusiness(app);
   const creator = await createCreator(app, admin, opts);
   const deal = await agreedDeal(app, business, creator, { revisionsIncluded: opts.revisions ?? 1, deliveryMode: opts.deliveryMode ?? 'posted' });
@@ -24,9 +24,15 @@ async function fundedDeal(opts: { revisions?: number; deliveryMode?: 'posted' | 
   return { business, creator, deal: await getDeal(app, business.token, deal.id) };
 }
 
-async function submit(creator: { token: string }, dealId: string) {
+const GOOD_CAPTION = 'New menu @palmandbean #dubaieats #ad';
+
+async function submit(creator: { token: string }, dealId: string, extra: Record<string, unknown> = {}) {
   const f = await upload(app, creator.token, 'content', { mime: 'video/mp4', bytes: MP4, dealId });
-  return expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${dealId}/submissions`, creator.token, { uploadIds: [f.uploadId], platform: 'instagram' }));
+  return expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${dealId}/submissions`, creator.token, { uploadIds: [f.uploadId], platform: 'instagram', caption: GOOD_CAPTION, ...extra }));
+}
+
+async function setSettings(key: string, value: unknown) {
+  await app.ctx.db.sql.exec(`UPDATE platform_settings SET value=$2 WHERE key=$1`, [key, JSON.stringify(value)]);
 }
 
 describe('offers and negotiation', () => {
@@ -145,10 +151,185 @@ describe('content delivery', () => {
   it('posted deals require a live post before payout; UGC-only deals do not accept one', async () => {
     const posted = await fundedDeal();
     let d = await submit(posted.creator, posted.deal.id);
-    d = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${d.id}/review`, posted.business.token, { decision: 'approve', submissionId: d.submissions[0]!.id }));
+    d = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${d.id}/review`, posted.business.token, { decision: 'approve', submissionId: d.submissions[0]!.id, checklist: {} }));
     expect(d.status).toBe('awaiting_live_post');
     const early = await call<Err>(app, 'POST', `/v1/admin/deals/${d.id}/payout`, admin.token, { reason: 'Attempt early payout', confirm: true });
     expect(early.status).toBe(409);
+  });
+});
+
+describe('automatic content checks', () => {
+  it('returns a submission that misses agreed rules to the creator with a report, without using a revision', async () => {
+    const { business, creator, deal } = await fundedDeal({ revisions: 1 });
+    let d = await submit(creator, deal.id, { caption: 'Loving the new menu, its realy good', durationSeconds: 28 });
+    expect(d.status).toBe('in_progress');
+    expect(d.revisionsUsed).toBe(0);
+    const sub = d.submissions[0]!;
+    expect(sub.status).toBe('auto_declined');
+    expect(sub.automatedCheck!.outcome).toBe('declined');
+    const failed = sub.automatedCheck!.items.filter((i) => i.status === 'fail').map((i) => i.key);
+    expect(failed).toEqual(expect.arrayContaining(['brand_tags', 'hashtags', 'disclosure']));
+    expect(sub.automatedCheck!.spelling.issues.map((i) => i.word)).toContain('realy');
+    expect(sub.automatedCheck!.summary).toMatch(/Change these/);
+
+    // The business is never asked to review it, and cannot approve it.
+    const r = await call<Err>(app, 'POST', `/v1/deals/${deal.id}/review`, business.token, { decision: 'approve', submissionId: sub.id, checklist: {} });
+    expect(r.status).toBe(409);
+
+    // The creator gets a "Video declined" notification and an email with the full report.
+    const note = await app.ctx.db.sql.one<{ title: string }>(`SELECT title FROM notifications WHERE deal_id=$1 AND type='content_declined'`, [deal.id]);
+    expect(note.title).toBe('Video declined');
+    const email = await app.ctx.db.sql.one<{ body: string }>(`SELECT body FROM outbound_messages WHERE template='content_declined' ORDER BY created_at DESC LIMIT 1`);
+    expect(email.body).toMatch(/#dubaieats/);
+
+    // Fixing the caption sends version 2 to the business.
+    d = await submit(creator, deal.id);
+    expect(d.status).toBe('business_review');
+    expect(d.submissions.map((s) => [s.version, s.status])).toEqual([[2, 'in_review'], [1, 'auto_declined']]);
+    expect(d.submissions[0]!.automatedCheck!.outcome).toBe('needs_review');
+  });
+
+  it('a video over the agreed length is declined by the checks', async () => {
+    const { creator, deal } = await fundedDeal();
+    await app.ctx.db.sql.exec(`UPDATE deals SET agreed_terms = agreed_terms || '{"maxDurationSeconds": 30}' WHERE id=$1`, [deal.id]);
+    const d = await submit(creator, deal.id, { durationSeconds: 45 });
+    expect(d.submissions[0]!.status).toBe('auto_declined');
+    expect(d.submissions[0]!.automatedCheck!.items.find((i) => i.key === 'duration')!.status).toBe('fail');
+  });
+
+  it('precheck reports without storing anything, and only the deal creator can run it', async () => {
+    const { business, creator, deal } = await fundedDeal();
+    const pre = await expectOk(call<{ report: { outcome: string } }>(app, 'POST', `/v1/deals/${deal.id}/submissions/precheck`, creator.token, { platform: 'instagram', caption: 'no tags here' }));
+    expect(pre.report.outcome).toBe('declined');
+    const count = await app.ctx.db.sql.one<{ n: number }>(`SELECT count(*)::int AS n FROM deal_content_submissions WHERE deal_id=$1`, [deal.id]);
+    expect(count.n).toBe(0);
+    expect((await call(app, 'POST', `/v1/deals/${deal.id}/submissions/precheck`, business.token, { platform: 'instagram', caption: 'x' })).status).toBe(403);
+    // Someone outside the deal does not learn that it exists.
+    const other = await createCreator(app, admin);
+    expect((await call(app, 'POST', `/v1/deals/${deal.id}/submissions/precheck`, other.token, { platform: 'instagram', caption: 'x' })).status).toBe(404);
+  });
+
+  it('with auto-decline off, failing content still goes to the business with the report attached', async () => {
+    await setSettings('content_checks', { autoDeclineOnRuleFailures: false, spellCheck: true, blockOnSpelling: false, aiAdvisory: false });
+    try {
+      const { creator, deal } = await fundedDeal();
+      const d = await submit(creator, deal.id, { caption: 'no tags' });
+      expect(d.status).toBe('business_review');
+      expect(d.submissions[0]!.automatedCheck!.outcome).toBe('declined');
+    } finally {
+      await setSettings('content_checks', { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false });
+    }
+  });
+
+  it('AI advisory is marked not configured when turned on without a server key, and is hidden from the creator', async () => {
+    await setSettings('content_checks', { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: true });
+    try {
+      const { business, creator, deal } = await fundedDeal();
+      const d = await submit(creator, deal.id);
+      expect(d.submissions[0]!.aiAdvisory).toBeNull();
+      const b = await getDeal(app, business.token, deal.id);
+      expect(b.submissions[0]!.aiAdvisory!.status).toBe('not_configured');
+    } finally {
+      await setSettings('content_checks', { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false });
+    }
+  });
+});
+
+describe('live post link checks', () => {
+  it('rejects links from the wrong platform or to a profile, and records that verification is not connected', async () => {
+    const { business, creator, deal } = await fundedDeal();
+    let d = await submit(creator, deal.id);
+    d = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/review`, business.token, { decision: 'approve', submissionId: d.submissions[0]!.id, checklist: {} }));
+    const ev = await upload(app, creator.token, 'post_evidence', { dealId: deal.id });
+    const wrong = await call<Err>(app, 'POST', `/v1/deals/${deal.id}/post-links`, creator.token, { url: 'https://www.tiktok.com/@x/video/123', platform: 'instagram', evidenceUploadIds: [ev.uploadId] });
+    expect(wrong.status).toBe(400);
+    const profile = await call<Err>(app, 'POST', `/v1/deals/${deal.id}/post-links`, creator.token, { url: 'https://www.instagram.com/testcreator/', platform: 'instagram', evidenceUploadIds: [ev.uploadId] });
+    expect(profile.status).toBe(400);
+    expect(profile.body.error.message).toMatch(/profile/);
+    d = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/post-links`, creator.token, { url: 'https://www.instagram.com/reel/Cabc123/', platform: 'instagram', evidenceUploadIds: [ev.uploadId] }));
+    expect(d.postLinks[0]!.linkCheck).toMatchObject({ urlStatus: 'pass', verification: 'not_connected' });
+  });
+});
+
+describe('cash-out hold', () => {
+  async function approvedUgc() {
+    const f = await fundedDeal({ deliveryMode: 'ugc_only', payoutReady: true });
+    let d = await submit(f.creator, f.deal.id);
+    d = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${f.deal.id}/review`, f.business.token, { decision: 'approve', submissionId: d.submissions[0]!.id, checklist: {} }));
+    return { ...f, d };
+  }
+
+  it('approved work is held for a day, then the creator can cash out', async () => {
+    const { business, creator, d } = await approvedUgc();
+    expect(d.status).toBe('payout_pending');
+    const c = await getDeal(app, creator.token, d.id);
+    expect(c.canCashOut).toBe(false);
+    const hours = (new Date(c.payoutAvailableAt!).getTime() - Date.now()) / 3600_000;
+    expect(hours).toBeGreaterThan(23);
+    expect(hours).toBeLessThanOrEqual(24);
+
+    const early = await call<Err>(app, 'POST', `/v1/deals/${d.id}/cash-out`, creator.token);
+    expect(early.status).toBe(409);
+    expect(early.body.error.code).toBe('CASH_OUT_ON_HOLD');
+    expect(await app.ctx.db.sql.maybe(`SELECT 1 FROM payouts WHERE deal_id=$1`, [d.id])).toBeNull();
+
+    let earn = await expectOk(call<EarningsDTO>(app, 'GET', '/v1/earnings', creator.token));
+    expect(earn.onHoldAmount).toBe(c.quote!.creatorPayout);
+    expect(earn.availableAmount).toBe(0);
+    expect(earn.transactions[0]!.availableAt).toBe(c.payoutAvailableAt);
+
+    // The hold ends.
+    await app.ctx.db.sql.exec(`UPDATE deals SET payout_available_at = now() - interval '1 minute' WHERE id=$1`, [d.id]);
+    expect((await getDeal(app, creator.token, d.id)).canCashOut).toBe(true);
+    earn = await expectOk(call<EarningsDTO>(app, 'GET', '/v1/earnings', creator.token));
+    expect(earn.availableAmount).toBe(c.quote!.creatorPayout);
+    expect(earn.transactions[0]!.canCashOut).toBe(true);
+    // Only the creator on the deal can cash out.
+    expect((await call(app, 'POST', `/v1/deals/${d.id}/cash-out`, business.token)).status).toBe(403);
+    const other = await createCreator(app, admin, { payoutReady: true });
+    expect([403, 404]).toContain((await call(app, 'POST', `/v1/deals/${d.id}/cash-out`, other.token)).status);
+
+    const out = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${d.id}/cash-out`, creator.token));
+    expect(out.status).toBe('payout_processing');
+    const payout = await app.ctx.db.sql.one<{ amount: number }>(`SELECT amount FROM payouts WHERE deal_id=$1`, [d.id]);
+    expect(payout.amount).toBe(out.quote!.creatorPayout);
+    const again = await call<Err>(app, 'POST', `/v1/deals/${d.id}/cash-out`, creator.token);
+    expect(again.status).toBe(409);
+    const auditRow = await app.ctx.db.sql.maybe(`SELECT 1 FROM audit_logs WHERE action='payout.cash_out_requested' AND subject_id=$1`, [d.id]);
+    expect(auditRow).not.toBeNull();
+  });
+
+  it('a dispute during the hold blocks cash out', async () => {
+    const { creator, d } = await approvedUgc();
+    await app.ctx.db.sql.exec(`UPDATE deals SET payout_available_at = now() - interval '1 minute' WHERE id=$1`, [d.id]);
+    await expectOk(call(app, 'POST', `/v1/deals/${d.id}/disputes`, creator.token, { reason: 'other', description: 'Testing that a dispute freezes cash out.', evidenceUploadIds: [] }));
+    const r = await call<Err>(app, 'POST', `/v1/deals/${d.id}/cash-out`, creator.token);
+    expect(r.status).toBe(409);
+  });
+
+  it('changing the cash-out rule needs the payout permission and a reason, and is audited', async () => {
+    const settingsOnly = await createAdmin(app, ['settings.manage']);
+    const body = { creatorCashOut: true, holdDays: 2, reason: 'Provider confirmed T+2' };
+    expect((await call(app, 'PUT', '/v1/admin/settings/payout_release', settingsOnly.token, body)).status).toBe(403);
+    expect((await call(app, 'PUT', '/v1/admin/settings/payout_release', admin.token, { creatorCashOut: true, holdDays: 2 })).status).toBe(400);
+    try {
+      await expectOk(call(app, 'PUT', '/v1/admin/settings/payout_release', admin.token, body));
+      const row = await app.ctx.db.sql.one<{ metadata: { reason: string } }>(`SELECT metadata FROM audit_logs WHERE action='settings.payout_release_updated' ORDER BY created_at DESC LIMIT 1`);
+      expect(row.metadata.reason).toBe('Provider confirmed T+2');
+    } finally {
+      await setSettings('payout_release', { creatorCashOut: true, holdDays: 1 });
+    }
+  });
+
+  it('with creator cash out off, approved work waits for the team', async () => {
+    await setSettings('payout_release', { creatorCashOut: false, holdDays: 1 });
+    try {
+      const { creator, d } = await approvedUgc();
+      expect(d.status).toBe('content_approved');
+      expect((await call<Err>(app, 'POST', `/v1/deals/${d.id}/cash-out`, creator.token)).status).toBe(409);
+    } finally {
+      await setSettings('payout_release', { creatorCashOut: true, holdDays: 1 });
+    }
   });
 });
 

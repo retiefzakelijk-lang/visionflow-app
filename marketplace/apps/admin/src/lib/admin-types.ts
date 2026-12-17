@@ -198,6 +198,9 @@ export interface SettingsResponse {
   brand: { name: string; supportEmail: string; primaryColor: string; accentColor: string };
   legal: { termsUrl: string; privacyUrl: string; refundPolicyUrl: string; disclosureGuidance: string; [k: string]: unknown };
   compliance: { requirePermitForActivation: boolean; showPermitStatusPublicly: boolean; requireBusinessReviewBeforeOffers: boolean };
+  contentChecks: { autoDeclineOnRuleFailures: boolean; spellCheck: boolean; blockOnSpelling: boolean; aiAdvisory: boolean };
+  payoutRelease: { creatorCashOut: boolean; holdDays: number };
+  aiAdvisoryConfigured: boolean;
   featureFlags: Record<string, boolean>;
   featureFlagDetails: { key: string; enabled: boolean; description: string | null }[];
   paymentMode: 'sandbox' | 'live' | 'unavailable';

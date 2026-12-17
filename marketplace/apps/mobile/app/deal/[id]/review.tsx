@@ -6,6 +6,7 @@ import { PLATFORM_LABELS, type DealDetailDTO } from '@cm/shared';
 import { api, errorMessage } from '@/api';
 import { useDeal, useInvalidateDeal } from '@/api/queries';
 import { Banner, Button, Card, Checkbox, ErrorState, Field, LoadingState, Row, Screen, Section, StatusChip, Text, useConfirm, useToast } from '@/components';
+import { AdvisoryNotes, CheckReport } from '@/features/content/CheckReport';
 import { MediaPreview } from '@/features/content/MediaView';
 import { formatDuration } from '@/lib/format';
 import { space } from '@/theme';
@@ -38,7 +39,11 @@ function ReviewForm({ deal }: { deal: DealDetailDTO }) {
   const invalidate = useInvalidateDeal();
   const submission = deal.submissions.find((s) => s.status === 'in_review') ?? deal.submissions[0] ?? null;
   const items = [...deal.checklist, { key: 'other', label: 'Something else (explain below)' }];
-  const [checks, setChecks] = useState<Record<string, boolean>>(() => Object.fromEntries(deal.checklist.map((c) => [c.key, false])));
+  // Items the automatic checks passed start ticked; the reviewer can still untick them.
+  const [checks, setChecks] = useState<Record<string, boolean>>(() => {
+    const passed = new Set((submission?.automatedCheck?.items ?? []).filter((i) => i.status === 'pass').map((i) => i.key));
+    return Object.fromEntries(deal.checklist.map((c) => [c.key, passed.has(c.key)]));
+  });
   const [otherIssue, setOtherIssue] = useState(false);
   const [comment, setComment] = useState('');
   const [timestamp, setTimestamp] = useState('');
@@ -154,6 +159,15 @@ function ReviewForm({ deal }: { deal: DealDetailDTO }) {
           ) : null}
         </View>
       </Card>
+
+      {submission.automatedCheck ? (
+        <Section title="Automatic checks" subtitle="Run when the creator submitted. Items that passed are ticked below.">
+          <Card>
+            <CheckReport report={submission.automatedCheck} audience="business" />
+          </Card>
+        </Section>
+      ) : null}
+      <AdvisoryNotes advisory={submission.aiAdvisory} />
 
       {reviewable ? (
         <>
