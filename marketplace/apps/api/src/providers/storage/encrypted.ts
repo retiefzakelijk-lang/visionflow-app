@@ -23,6 +23,8 @@ export class EncryptedStorage implements StorageProvider {
 
   async put(key: string, body: Readable, maxBytes: number): Promise<StoredObjectInfo> {
     if (!this.shouldEncrypt(key)) return this.inner.put(key, body, maxBytes);
+    // Some callers hand over the whole file as a buffer instead of a stream.
+    const source: AsyncIterable<unknown> = body instanceof Uint8Array ? [body] : body;
     const hash = createHash('sha256');
     let size = 0;
     let head = Buffer.alloc(0);
@@ -31,7 +33,7 @@ export class EncryptedStorage implements StorageProvider {
     async function* sealed() {
       yield MAGIC;
       yield iv;
-      for await (const chunk of body) {
+      for await (const chunk of source) {
         const c = Buffer.from(chunk as Buffer);
         size += c.length;
         if (size > maxBytes) throw new UploadTooLargeError('File exceeds the size limit');

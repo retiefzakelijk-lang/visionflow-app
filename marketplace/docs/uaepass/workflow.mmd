@@ -1,0 +1,19 @@
+sequenceDiagram
+  autonumber
+  actor U as User (creator or business signatory)
+  participant A as Creator Marketplace app
+  participant S as Our server
+  participant P as UAE PASS
+  U->>A: Taps "Continue with UAE PASS"
+  A->>S: Start request (purpose: sign in or link)
+  S->>S: Creates one-time state, stored with expiry
+  S-->>A: UAE PASS authorisation address
+  A->>P: Opens UAE PASS app or web page
+  U->>P: Approves with PIN or biometrics
+  P-->>S: Redirect with code and state
+  S->>S: Checks state, expiry, single use
+  S->>P: Exchanges code for token (server to server, client secret)
+  S->>P: Reads profile (uuid, account level, name, email)
+  S->>S: Links uuid to the account. Level SOP2 or SOP3 means identity verified
+  S-->>A: Short-lived ticket, then session
+  A-->>U: Signed in or identity marked verified

@@ -69,7 +69,7 @@ class Instance {
   get server() { return this.root; }
   decorate(name: string, value: unknown) { this.root[name] = value; return this; }
   decorateRequest(name: string, value: unknown) { this.requestDecorations[name] = value; return this; }
-  addHook(name: 'onRequest' | 'onClose', fn: never) { (this.hooks[name] as unknown[]).push(fn); return this; }
+  addHook(name: 'onRequest' | 'onClose' | 'onSend', fn: never) { if (name === 'onSend') return this; (this.hooks[name] as unknown[]).push(fn); return this; }
   setErrorHandler(fn: Instance['errorHandler']) { this.root.errorHandler = fn; return this; }
   setNotFoundHandler(fn: Handler) { this.root.notFound = fn; return this; }
   removeAllContentTypeParsers() { this.scope.parsers.clear(); return this; }
