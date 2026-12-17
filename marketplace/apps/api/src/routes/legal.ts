@@ -6,7 +6,7 @@ import type { AuthUser } from '../context';
 import { audit } from '../lib/audit';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { iso } from '../lib/format';
-import { legalProfile, legalReviewView, submitBusinessLegal, submitCreatorLegal, requestHumanReview, tryAutoVerifyBusiness, tryAutoVerifyCreator } from '../services/legal';
+import { legalProfile, legalReviewView, submitBusinessLegal, submitCreatorLegal, requestHumanReview, startIdentitySession, tryAutoVerifyBusiness, tryAutoVerifyCreator } from '../services/legal';
 import { notify } from '../services/notifications';
 import { privateFileUrl } from '../services/uploads';
 import { parse, requireRole, requireStaff, requireUser } from '../server';
@@ -43,6 +43,12 @@ export async function legalRoutes(app: FastifyInstance) {
     const user = requireRole(req, 'business', 'creator');
     await requestHumanReview(ctx, user);
     return legalProfile(ctx, sql, user);
+  });
+
+  /** Creator starts the hosted ID check and gets the page to open. */
+  app.post('/legal/identity-session', strict, async (req) => {
+    const user = requireRole(req, 'creator');
+    return startIdentitySession(ctx, user);
   });
 
   app.put('/creator/legal', async (req) => {

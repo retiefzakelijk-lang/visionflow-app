@@ -198,7 +198,7 @@ export interface SettingsResponse {
   reviewWorkflow: ReviewWorkflowSettings;
   brand: { name: string; supportEmail: string; primaryColor: string; accentColor: string; social: { website: string; instagram: string; tiktok: string; whatsapp: string; x: string } };
   legal: { termsUrl: string; privacyUrl: string; refundPolicyUrl: string; disclosureGuidance: string; companyName: string; companyAddress: string; governingLaw: string; disputeCourts: string; reviewedByLawyer: boolean; [k: string]: unknown };
-  compliance: { requirePermitForActivation: boolean; showPermitStatusPublicly: boolean; requireBusinessReviewBeforeOffers: boolean; requireBusinessVerificationToPay: boolean; requireCreatorIdentityForPayout: boolean; minimumCreatorAge: number; requirePhoneVerification: boolean; requireLicenceBeforeOffers: boolean; requireCreatorPhoto: boolean };
+  compliance: { requirePermitForActivation: boolean; showPermitStatusPublicly: boolean; requireBusinessReviewBeforeOffers: boolean; requireBusinessVerificationToPay: boolean; requireCreatorIdentityForPayout: boolean; minimumCreatorAge: number; requirePhoneVerification: boolean; requireLicenceBeforeOffers: boolean; requireCreatorPhoto: boolean; idDocumentRetentionDays: number };
   contentChecks: { autoDeclineOnRuleFailures: boolean; spellCheck: boolean; blockOnSpelling: boolean; aiAdvisory: boolean };
   payoutRelease: { creatorCashOut: boolean; holdDays: number };
   matching: { aiBriefReading: boolean };

@@ -12,8 +12,11 @@ import { TokenService } from './auth/tokens';
 import { LocalDiskStorage } from './providers/storage/local';
 import { MockPaymentProvider } from './providers/payments/mock';
 import { UnavailablePaymentProvider } from './providers/payments/none';
+import { fileKeyFor } from './auth/secretbox';
+import { EncryptedStorage } from './providers/storage/encrypted';
+import { DiditClient } from './providers/didit';
 import { LogEmailProvider, ResendEmailProvider } from './providers/email';
-import { LogPhoneProvider } from './providers/phone';
+import { LogPhoneProvider, TwilioPhoneProvider } from './providers/phone';
 import { ExpoPushProvider, LogPushProvider } from './providers/push';
 import { UrlSigner } from './lib/signed-urls';
 import { NotConnectedSocialVerification } from './providers/social';
@@ -76,12 +79,17 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     cfg,
     db,
     tokens: new TokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_SECONDS),
-    storage: new LocalDiskStorage(cfg.STORAGE_DIR),
+    // ID documents are encrypted before they are stored.
+    storage: new EncryptedStorage(new LocalDiskStorage(cfg.STORAGE_DIR), fileKeyFor(cfg), (k) => k.startsWith('verification_document/')),
     payments,
     email: cfg.EMAIL_DRIVER === 'resend' ? new ResendEmailProvider(db.sql, { apiKey: cfg.RESEND_API_KEY!, from: cfg.EMAIL_FROM!, env: cfg.NODE_ENV }) : new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
-    phone: new LogPhoneProvider(db.sql, log.info, cfg.NODE_ENV),
+    phone:
+      cfg.PHONE_DRIVER === 'twilio'
+        ? new TwilioPhoneProvider(db.sql, { accountSid: cfg.TWILIO_ACCOUNT_SID!, authToken: cfg.TWILIO_AUTH_TOKEN!, smsFrom: cfg.TWILIO_SMS_FROM, whatsappFrom: cfg.TWILIO_WHATSAPP_FROM, whatsappContentSid: cfg.TWILIO_WHATSAPP_CONTENT_SID, env: cfg.NODE_ENV })
+        : new LogPhoneProvider(db.sql, log.info, cfg.NODE_ENV),
     licenceCheck: new NoLicenceCheck(),
     identityCheck: new NoIdentityCheck(),
+    didit: cfg.DIDIT_API_KEY ? new DiditClient({ apiKey: cfg.DIDIT_API_KEY, workflowId: cfg.DIDIT_WORKFLOW_ID!, webhookSecret: cfg.DIDIT_WEBHOOK_SECRET! }) : null,
     push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
     signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),
     spell: new HunspellSpellChecker(),

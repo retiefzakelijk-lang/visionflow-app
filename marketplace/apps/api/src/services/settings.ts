@@ -30,6 +30,8 @@ export interface ComplianceSettings {
   requireLicenceBeforeOffers: boolean;
   /** A creator must upload a profile photo before submitting their profile. */
   requireCreatorPhoto: boolean;
+  /** Days after upload, once decided, that an ID document file is deleted. Only the outcome is kept. Set with a lawyer. */
+  idDocumentRetentionDays: number;
 }
 
 export interface ContentCheckSettings {
@@ -79,7 +81,7 @@ const DEFAULTS = {
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
   matching: { aiBriefReading: false } as MatchingSettings,
   assistant: { aiAnswers: false } as AssistantSettings,
-  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true } as ComplianceSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true, idDocumentRetentionDays: 30 } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
 

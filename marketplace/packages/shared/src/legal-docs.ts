@@ -141,7 +141,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKind, LegalDocument> = {
       {
         heading: '4. How long we keep it',
         body: [
-          'Face images and identity check data are deleted [period to be set with a lawyer] after the check is completed, unless the law or a dispute requires us to keep them. Other documents and records are kept as long as the account is open and as long as the law or a dispute requires. You can ask us to delete your account from the app. Some records must be kept for legal reasons.',
+          'Photos and scans of identity documents are encrypted when stored and are deleted automatically a set number of days after we have decided on the check [period to be set with a lawyer]. We keep only the result of the check (verified or not, and the date). Images taken in the hosted ID check stay with our check provider under its own retention rules, unless the law or a dispute requires us to keep them. Other documents and records are kept as long as the account is open and as long as the law or a dispute requires. You can ask us to delete your account from the app. Some records must be kept for legal reasons.',
         ],
       },
       {

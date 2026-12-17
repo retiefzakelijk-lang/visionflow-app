@@ -356,7 +356,7 @@ export function HelpArticleForm({ article }: { article?: HelpArticleRow }) {
 export function ComplianceForm({ current }: { current: SettingsResponse['compliance'] }) {
   const { pending, error, flash, save } = useSave();
   const [v, setV] = useState(current);
-  const items: { key: Exclude<keyof typeof current, 'minimumCreatorAge'>; label: string; hint: string }[] = [
+  const items: { key: Exclude<keyof typeof current, 'minimumCreatorAge' | 'idDocumentRetentionDays'>; label: string; hint: string }[] = [
     { key: 'requireBusinessVerificationToPay', label: 'Businesses must have a verified trade licence before paying', hint: 'Checkout is refused until staff verify the licence, and again when it expires.' },
     { key: 'requireCreatorIdentityForPayout', label: 'Creators must have a verified identity before a payout', hint: 'Applies to staff payouts and creator cash out.' },
     { key: 'requirePermitForActivation', label: 'Require a verified permit before a creator profile goes live', hint: 'Approval is refused until the permit is verified.' },
@@ -383,6 +383,18 @@ export function ComplianceForm({ current }: { current: SettingsResponse['complia
           </span>
         </label>
       ))}
+      <label className="block text-[13px]">
+        <span className="font-semibold">Days to keep ID document files after a decision</span>
+        <span className="block text-[12px] text-muted">The file is deleted after this many days. Only the result is kept. Agree the period with your lawyer.</span>
+        <input
+          type="number"
+          min={0}
+          max={3650}
+          className="mt-1 w-28 rounded border border-line px-2 py-1"
+          value={v.idDocumentRetentionDays}
+          onChange={(e) => setV((x) => ({ ...x, idDocumentRetentionDays: Math.max(0, Math.min(3650, Math.floor(Number(e.target.value) || 0))) }))}
+        />
+      </label>
       <SaveBar pending={pending} flash={flash} error={error} disabled={JSON.stringify(v) === JSON.stringify(current)} />
     </form>
   );

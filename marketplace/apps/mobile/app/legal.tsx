@@ -72,6 +72,42 @@ function Requirements({ legal }: { legal: LegalProfileDTO }) {
   );
 }
 
+function IdCheckCard({ legal }: { legal: LegalProfileDTO }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!legal.idCheckAvailable || legal.status === 'verified') return null;
+  const ready = legal.status !== 'not_submitted';
+  const start = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const { url } = await api.post<{ url: string }>('/v1/legal/identity-session', {});
+      await Linking.openURL(url);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <Row gap={space.sm}>
+        <ShieldCheck size={18} color={colors.navy800} />
+        <Text variant="bodyStrong">Automatic ID check</Text>
+      </Row>
+      <Text variant="small" muted style={{ marginTop: space.sm }}>
+        Scan your ID and take a live selfie in a secure page. The result usually arrives within a few minutes. Save your legal name and date of birth first.
+      </Text>
+      {error ? (
+        <Text variant="small" color={colors.danger} style={{ marginTop: space.xs }}>
+          {error}
+        </Text>
+      ) : null}
+      <Button label="Start ID check" variant="secondary" size="sm" loading={busy} disabled={!ready} onPress={start} style={{ marginTop: space.md }} />
+    </Card>
+  );
+}
+
 function UaePassCard({ legal, onChanged }: { legal: LegalProfileDTO; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -302,6 +338,7 @@ export default function LegalDetails() {
           ))}
           <Requirements legal={legal} />
           <UaePassCard legal={legal} onChanged={() => q.refetch()} />
+          <IdCheckCard legal={legal} />
           <CaptureTips />
 
           {legal.role === 'business' ? (

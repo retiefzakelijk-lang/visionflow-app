@@ -96,6 +96,7 @@ async function sendPhoneCode(ctx: AppContext, sql: Sql, userId: string, phone: s
     to: phone,
     channel,
     template: 'verify_phone',
+    code,
     body: `Your verification code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes. Never share this code.`,
   });
 }

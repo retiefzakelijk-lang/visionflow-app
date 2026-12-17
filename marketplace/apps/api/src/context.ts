@@ -6,6 +6,7 @@ import type { StorageProvider } from './providers/storage/types';
 import type { PaymentProvider } from './providers/payments/types';
 import type { EmailProvider } from './providers/email';
 import type { LicenceCheckProvider } from './providers/licence-check';
+import type { DiditClient } from './providers/didit';
 import type { PhoneProvider } from './providers/phone';
 import type { PushProvider } from './providers/push';
 import type { UrlSigner } from './lib/signed-urls';
@@ -25,6 +26,8 @@ export interface AppContext {
   phone: PhoneProvider;
   licenceCheck: LicenceCheckProvider;
   identityCheck: IdentityCheckProvider;
+  /** Hosted ID check (Didit). Null until its keys are set. */
+  didit: DiditClient | null;
   push: PushProvider;
   signer: UrlSigner;
   spell: SpellChecker;

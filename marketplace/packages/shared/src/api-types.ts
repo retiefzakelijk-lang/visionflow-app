@@ -731,6 +731,8 @@ export interface LegalProfileDTO {
   requirements: LegalRequirement[];
   documents: { kind: LegalDocumentKind; status: 'pending' | 'accepted' | 'rejected'; uploadedAt: string }[];
   uaePass: UaePassLinkDTO;
+  /** The hosted ID check can be started (creators only). */
+  idCheckAvailable: boolean;
   business: {
     legalName: string | null;
     tradeLicenceNumber: string | null;

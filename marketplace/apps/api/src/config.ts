@@ -29,6 +29,19 @@ const schema = z.object({
   RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
   /** Sender address on a domain verified with the email provider, for example "Creator Marketplace <no-reply@example.com>". */
   EMAIL_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
+  /** Didit hosted ID check. Set all three or none. Server secrets, only in the host's secret store. */
+  DIDIT_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
+  DIDIT_WORKFLOW_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
+  DIDIT_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
+  /** Where Didit sends the person after the check, so the app can reopen. */
+  DIDIT_RETURN_URL: z.string().default('creatormarketplace://legal'),
+  PHONE_DRIVER: z.enum(['log', 'twilio']).default('log'),
+  /** Twilio credentials: server secrets, only in the host's secret store. */
+  TWILIO_ACCOUNT_SID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
+  TWILIO_AUTH_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
+  TWILIO_SMS_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(3).optional()),
+  TWILIO_WHATSAPP_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
+  TWILIO_WHATSAPP_CONTENT_SID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
   PUSH_DRIVER: z.enum(['log', 'expo']).default('log'),
   ANALYTICS_HASH_SECRET: z.string().min(8).default('dev-analytics-secret'),
   RATE_LIMIT_MAX: z.coerce.number().default(300),
@@ -109,6 +122,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (cfg.EMAIL_DRIVER === 'resend' && (!cfg.RESEND_API_KEY || !cfg.EMAIL_FROM)) {
     throw new Error('RESEND_API_KEY and EMAIL_FROM are required when EMAIL_DRIVER is "resend"');
+  }
+  if (cfg.PHONE_DRIVER === 'twilio' && (!cfg.TWILIO_ACCOUNT_SID || !cfg.TWILIO_AUTH_TOKEN || (!cfg.TWILIO_SMS_FROM && !(cfg.TWILIO_WHATSAPP_FROM && cfg.TWILIO_WHATSAPP_CONTENT_SID)))) {
+    throw new Error('PHONE_DRIVER "twilio" needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and a sender (TWILIO_SMS_FROM, or TWILIO_WHATSAPP_FROM with TWILIO_WHATSAPP_CONTENT_SID)');
+  }
+  const didit = [cfg.DIDIT_API_KEY, cfg.DIDIT_WORKFLOW_ID, cfg.DIDIT_WEBHOOK_SECRET].filter(Boolean).length;
+  if (didit !== 0 && didit !== 3) {
+    throw new Error('DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_WEBHOOK_SECRET must all be set, or none');
   }
   if (cfg.UAEPASS_MODE !== 'off' && (!cfg.UAEPASS_CLIENT_ID || !cfg.UAEPASS_CLIENT_SECRET)) {
     throw new Error('UAEPASS_CLIENT_ID and UAEPASS_CLIENT_SECRET are required when UAEPASS_MODE is not "off"');

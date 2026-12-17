@@ -86,7 +86,7 @@ export async function legalProfile(ctx: AppContext, sql: Sql, user: Pick<AuthUse
       blocks.push(licenceExpired ? 'Your trade licence has expired. Update it before paying for a deal.' : 'You can browse creators and send offers. Paying for a deal opens once our team has verified your trade licence.');
     }
     return {
-      role: 'business', status, reviewNote: status === 'rejected' || status === 'pending' ? b?.review_note ?? null : null, submittedAt: iso(b?.legal_submitted_at ?? null), blocks, requirements, documents, uaePass,
+      role: 'business', status, reviewNote: status === 'rejected' || status === 'pending' ? b?.review_note ?? null : null, submittedAt: iso(b?.legal_submitted_at ?? null), blocks, requirements, documents, uaePass, idCheckAvailable: false,
       business: {
         legalName: b?.legal_name ?? null, tradeLicenceNumber: b?.trade_licence_number ?? null, licenceAuthority: b?.licence_authority ?? null,
         licenceExpiresOn: day(b?.licence_expires_on ?? null), licenceExpired, signatoryName: b?.signatory_name ?? null, signatoryRole: b?.signatory_role ?? null, trn: b?.trn ?? null,
@@ -108,7 +108,7 @@ export async function legalProfile(ctx: AppContext, sql: Sql, user: Pick<AuthUse
     blocks.push('You can accept deals and submit work. Cashing out opens once our team has verified your identity.');
   }
   return {
-    role: 'creator', status, reviewNote: status === 'rejected' ? c?.identity_review_note ?? null : null, submittedAt: iso(c?.legal_submitted_at ?? null), blocks, requirements, documents, uaePass,
+    role: 'creator', status, reviewNote: status === 'rejected' ? c?.identity_review_note ?? null : null, submittedAt: iso(c?.legal_submitted_at ?? null), blocks, requirements, documents, uaePass, idCheckAvailable: !!ctx.didit && user.role === 'creator',
     business: null,
     creator: {
       legalName: c?.legal_name ?? null, dateOfBirth: day(c?.date_of_birth ?? null), residency: c?.residency ?? null, idType: c?.id_type ?? null,
@@ -281,17 +281,74 @@ export async function tryAutoVerifyCreator(ctx: AppContext, creatorId: string): 
     await audit(sql, system, 'creator.auto_check.needs_staff', 'creator_profile', creatorId, { source });
     return 'staff';
   }
+  await applyCreatorDecision(ctx, creatorId, c.user_id, decision, feedback, source);
+  return decision === 'approve' ? 'verified' : 'rejected';
+}
+
+/** Writes an automatic creator identity decision. Only a still-pending check is changed, so a staff decision stands. */
+async function applyCreatorDecision(ctx: AppContext, creatorId: string, userId: string, decision: 'approve' | 'reject', feedback: string[], source: string): Promise<void> {
+  const system = { id: null, role: 'system' };
   await ctx.db.tx(async (tx) => {
     const moved = await tx.exec(
       `UPDATE creator_profiles SET identity_status=$2, identity_review_note=$3, identity_reviewed_at=now() WHERE id=$1 AND identity_status='pending'`,
       [creatorId, decision === 'approve' ? 'verified' : 'rejected', decision === 'approve' ? null : feedback.join(' ')],
     );
     if (!moved) return;
-    await tx.exec(`UPDATE verification_documents SET status=$2 WHERE user_id=$1 AND kind IN ('identity','freelance_licence') AND status='pending'`, [c.user_id, decision === 'approve' ? 'accepted' : 'rejected']);
-    await notify(ctx, tx, c.user_id, 'legal_reviewed', {});
+    await tx.exec(`UPDATE verification_documents SET status=$2 WHERE user_id=$1 AND kind IN ('identity','freelance_licence') AND status='pending'`, [userId, decision === 'approve' ? 'accepted' : 'rejected']);
+    await notify(ctx, tx, userId, 'legal_reviewed', {});
     await audit(tx, system, `creator.auto_check.${decision === 'approve' ? 'verified' : 'rejected'}`, 'creator_profile', creatorId, { source });
   });
-  return decision === 'approve' ? 'verified' : 'rejected';
+}
+
+/** A creator starts the hosted ID check. Their legal details must be submitted first so the result can be compared. */
+export async function startIdentitySession(ctx: AppContext, user: AuthUser): Promise<{ url: string }> {
+  if (!ctx.didit || user.role !== 'creator' || !user.creatorId) throw conflict('ID_CHECK_UNAVAILABLE', 'The ID check is not available yet');
+  const c = await ctx.db.sql.one<{ legal_name: string | null; date_of_birth: Date | string | null; identity_status: string }>(
+    `SELECT legal_name, date_of_birth, identity_status FROM creator_profiles WHERE id=$1`,
+    [user.creatorId],
+  );
+  if (!c.legal_name || !c.date_of_birth || c.identity_status === 'not_submitted') throw conflict('LEGAL_DETAILS_FIRST', 'Save your legal name and date of birth first');
+  if (c.identity_status === 'verified') throw conflict('ALREADY_VERIFIED', 'Your identity is already verified');
+  const session = await ctx.didit.createSession({ userId: user.id, callbackUrl: ctx.cfg.DIDIT_RETURN_URL });
+  await ctx.db.sql.exec(`INSERT INTO identity_sessions (user_id, provider, provider_session_id) VALUES ($1,'didit',$2)`, [user.id, session.sessionId]);
+  return { url: session.url };
+}
+
+/**
+ * Didit tells us a session ended. The webhook is only a trigger: the decision is fetched from Didit
+ * with our key. Unclear results go to staff, a clear failure is rejected with feedback.
+ */
+export async function handleDiditWebhook(ctx: AppContext, rawBody: string, headers: { signature?: string; timestamp?: string }): Promise<'ignored' | 'verified' | 'rejected' | 'staff'> {
+  if (!ctx.didit || !ctx.didit.verifyWebhook(rawBody, headers)) throw new AppError(401, 'BAD_SIGNATURE', 'Invalid webhook signature');
+  let body: { session_id?: string; status?: string };
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    throw badRequest('Invalid body');
+  }
+  if (!body.session_id || !['Approved', 'Declined', 'In Review'].includes(body.status ?? '')) return 'ignored';
+  const row = await ctx.db.sql.maybe<{ id: string; user_id: string; status: string }>(`SELECT id, user_id, status FROM identity_sessions WHERE provider_session_id=$1`, [body.session_id]);
+  if (!row || row.status === 'completed') return 'ignored';
+  const c = await ctx.db.sql.one<{ id: string; legal_name: string; date_of_birth: Date | string }>(`SELECT id, legal_name, date_of_birth FROM creator_profiles WHERE user_id=$1`, [row.user_id]);
+  const compliance = await getSetting(ctx.db.sql, 'compliance');
+  let outcome: 'verified' | 'rejected' | 'staff' = 'staff';
+  let feedback: string[] = [];
+  let decision: AutoDecision['decision'] = 'staff';
+  try {
+    const result = await ctx.didit.fetchResult(body.session_id);
+    ({ decision, feedback } = decideIdentity({ legalName: c.legal_name, dateOfBirth: day(c.date_of_birth)!, minimumAge: compliance.minimumCreatorAge }, result));
+  } catch {
+    decision = 'staff';
+  }
+  if (body.status === 'In Review' && decision === 'approve') decision = 'staff';
+  if (decision === 'staff') {
+    await audit(ctx.db.sql, { id: null, role: 'system' }, 'creator.auto_check.needs_staff', 'creator_profile', c.id, { source: 'didit' });
+  } else {
+    await applyCreatorDecision(ctx, c.id, row.user_id, decision, feedback, 'didit');
+    outcome = decision === 'approve' ? 'verified' : 'rejected';
+  }
+  await ctx.db.sql.exec(`UPDATE identity_sessions SET status='completed', outcome=$2, completed_at=now() WHERE id=$1`, [row.id, outcome]);
+  return outcome;
 }
 
 /** A rejected person can ask for a human to look at the decision instead of resubmitting. */
@@ -313,4 +370,25 @@ export async function requestHumanReview(ctx: AppContext, user: AuthUser): Promi
     if (!moved) throw conflict('NOTHING_TO_REVIEW', 'There is no rejected check to review');
     await audit(sql, system, 'creator.review_requested', 'creator_profile', user.creatorId);
   }
+}
+
+/**
+ * Deletes ID document files once they have been decided and the retention period has passed. The
+ * decision stays on the profile; only the image or PDF is removed. Trade licences are not touched.
+ */
+export async function purgeIdDocuments(ctx: AppContext): Promise<number> {
+  const { idDocumentRetentionDays } = await getSetting(ctx.db.sql, 'compliance');
+  const rows = await ctx.db.sql.many<{ id: string; storage_key: string }>(
+    `SELECT u.id, u.storage_key FROM verification_documents d JOIN uploads u ON u.id = d.upload_id
+      WHERE d.kind IN ('identity','signatory_id') AND d.status IN ('accepted','rejected') AND u.status = 'uploaded'
+        AND u.created_at < now() - make_interval(days => $1::int)
+      LIMIT 100`,
+    [idDocumentRetentionDays],
+  );
+  for (const r of rows) {
+    await ctx.storage.remove(r.storage_key);
+    await ctx.db.sql.exec(`UPDATE uploads SET status='deleted', deleted_at=now() WHERE id=$1`, [r.id]);
+    await audit(ctx.db.sql, { id: null, role: 'system' }, 'verification_document.purged', 'upload', r.id);
+  }
+  return rows.length;
 }

@@ -43,3 +43,8 @@ export function isSealed(stored: string): boolean {
 export function codeHash(cfg: Pick<Config, 'JWT_SECRET'>, value: string): string {
   return createHmac('sha256', `cm-code:${cfg.JWT_SECRET}`).update(value).digest('hex');
 }
+
+/** Separate key for stored files, derived from the same secret so there is one thing to rotate. */
+export function fileKeyFor(cfg: Pick<Config, 'DATA_ENCRYPTION_KEY' | 'JWT_SECRET'>): Buffer {
+  return createHash('sha256').update(`cm-file-key:${cfg.DATA_ENCRYPTION_KEY ?? cfg.JWT_SECRET}`).digest();
+}
