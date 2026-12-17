@@ -24,7 +24,7 @@ export class EncryptedStorage implements StorageProvider {
   async put(key: string, body: Readable, maxBytes: number): Promise<StoredObjectInfo> {
     if (!this.shouldEncrypt(key)) return this.inner.put(key, body, maxBytes);
     // Some callers hand over the whole file as a buffer instead of a stream.
-    const source: AsyncIterable<unknown> = body instanceof Uint8Array ? [body] : body;
+    const source = (body instanceof Uint8Array ? [body] : body) as AsyncIterable<unknown>;
     const hash = createHash('sha256');
     let size = 0;
     let head = Buffer.alloc(0);
