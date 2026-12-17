@@ -456,6 +456,36 @@ export function MatchingForm({ current, aiConfigured }: { current: SettingsRespo
   );
 }
 
+export function AssistantForm({ current, aiConfigured }: { current: SettingsResponse['assistant']; aiConfigured: boolean }) {
+  const { pending, error, flash, save } = useSave();
+  const [v, setV] = useState(current);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save('PUT', '/v1/admin/settings/assistant', v, 'Help assistant settings saved');
+      }}
+      className="space-y-4"
+    >
+      <p className="text-[13px] text-muted">
+        The help assistant answers customers from the published help articles and their own account. Keep the articles up to date; they are what it knows. It cannot change deals, money or accounts, and it sends refunds and disputes to the support team.
+      </p>
+      <label className="flex items-start gap-2.5 text-[13px]">
+        <input type="checkbox" className="mt-0.5" checked={v.aiAnswers} onChange={(e) => setV({ aiAnswers: e.target.checked })} />
+        <span>
+          <span className="font-semibold">Let an AI model write the answers</span>
+          <span className="block text-[12px] text-muted">
+            {aiConfigured
+              ? 'The model gets the help articles, the platform settings and the asking customer’s own deals and verification status. Customers are told an AI wrote the answer. If it fails, the assistant quotes the best help article instead.'
+              : 'Not available: no AI provider key is set on the server. Until then the assistant quotes the best matching help article.'}
+          </span>
+        </span>
+      </label>
+      <SaveBar pending={pending} flash={flash} error={error} disabled={JSON.stringify(v) === JSON.stringify(current)} />
+    </form>
+  );
+}
+
 export function PayoutReleaseForm({ current }: { current: SettingsResponse['payoutRelease'] }) {
   const { pending, error, flash, save } = useSave();
   const [v, setV] = useState(current);

@@ -685,12 +685,12 @@ export async function adminRoutes(app: FastifyInstance) {
   // ---------------- Settings ----------------
   app.get('/admin/settings', async (req) => {
     requireStaff(req, 'settings.manage');
-    const [fees, reviewWorkflow, brand, legal, compliance, contentChecks, payoutRelease, flags, matching] = await Promise.all([
+    const [fees, reviewWorkflow, brand, legal, compliance, contentChecks, payoutRelease, flags, matching, assistant] = await Promise.all([
       getSetting(sql, 'fees'), getSetting(sql, 'review_workflow'), getSetting(sql, 'brand'), getSetting(sql, 'legal'), getSetting(sql, 'compliance'),
-      getSetting(sql, 'content_checks'), getSetting(sql, 'payout_release'), getFeatureFlags(sql), getSetting(sql, 'matching'),
+      getSetting(sql, 'content_checks'), getSetting(sql, 'payout_release'), getFeatureFlags(sql), getSetting(sql, 'matching'), getSetting(sql, 'assistant'),
     ]);
     const flagRows = await sql.many(`SELECT key, enabled, description FROM feature_flags ORDER BY key`);
-    return { fees, reviewWorkflow, brand, legal, compliance, contentChecks, payoutRelease, matching, aiAdvisoryConfigured: ctx.contentAdvisor.configured, featureFlags: flags, featureFlagDetails: flagRows, paymentMode: paymentMode(ctx), provider: ctx.payments.name };
+    return { fees, reviewWorkflow, brand, legal, compliance, contentChecks, payoutRelease, matching, assistant, aiAdvisoryConfigured: ctx.contentAdvisor.configured, featureFlags: flags, featureFlagDetails: flagRows, paymentMode: paymentMode(ctx), provider: ctx.payments.name };
   });
 
   app.put('/admin/settings/fees', async (req) => {
@@ -719,7 +719,7 @@ export async function adminRoutes(app: FastifyInstance) {
     return input;
   });
 
-  const simpleSetting = (key: 'brand' | 'legal' | 'compliance' | 'content_checks' | 'matching', schema: z.ZodType) =>
+  const simpleSetting = (key: 'brand' | 'legal' | 'compliance' | 'content_checks' | 'matching' | 'assistant', schema: z.ZodType) =>
     app.put(`/admin/settings/${key}`, async (req) => {
       const staff = requireStaff(req, 'settings.manage');
       const input = parse(schema, req.body);
@@ -736,6 +736,7 @@ export async function adminRoutes(app: FastifyInstance) {
   simpleSetting('content_checks', z.object({ autoDeclineOnRuleFailures: z.boolean(), spellCheck: z.boolean(), blockOnSpelling: z.boolean(), aiAdvisory: z.boolean() }));
 
   simpleSetting('matching', z.object({ aiBriefReading: z.boolean() }));
+  simpleSetting('assistant', z.object({ aiAnswers: z.boolean() }));
 
   // When creators can cash out moves money, so it needs the explicit payout permission too.
   app.put('/admin/settings/payout_release', async (req) => {

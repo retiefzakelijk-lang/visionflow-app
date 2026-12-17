@@ -15,6 +15,7 @@ import { ExpoPushProvider, LogPushProvider } from './providers/push';
 import { UrlSigner } from './lib/signed-urls';
 import { NotConnectedSocialVerification } from './providers/social';
 import { uaePassFromConfig } from './providers/uaepass';
+import { ClaudeAssistantModel, NotConfiguredAssistantModel } from './providers/assistant-model';
 import { ClaudeBriefReader, NotConfiguredBriefReader } from './providers/brief-reader';
 import { ClaudeContentAdvisor, HunspellSpellChecker, NotConfiguredAdvisor } from './providers/content-review';
 import { AppError, forbidden, unauthorized } from './lib/errors';
@@ -78,6 +79,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
     signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),
     spell: new HunspellSpellChecker(),
+    assistantModel: cfg.ANTHROPIC_API_KEY ? new ClaudeAssistantModel(cfg.ANTHROPIC_API_KEY) : new NotConfiguredAssistantModel(),
     briefReader: cfg.ANTHROPIC_API_KEY ? new ClaudeBriefReader(cfg.ANTHROPIC_API_KEY) : new NotConfiguredBriefReader(),
     contentAdvisor: cfg.ANTHROPIC_API_KEY ? new ClaudeContentAdvisor(cfg.ANTHROPIC_API_KEY) : new NotConfiguredAdvisor(),
     socialVerification: new NotConnectedSocialVerification(),

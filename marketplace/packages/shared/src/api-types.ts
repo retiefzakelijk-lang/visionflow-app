@@ -809,3 +809,23 @@ export interface RecommendedBusiness {
   reasons: string[];
   interested: boolean;
 }
+
+// ---------- Help assistant ----------
+export interface AssistantMessageDTO {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  /** "help_articles": taken from our help articles. "ai": written by an AI model from those articles and the person's account. */
+  method: 'help_articles' | 'ai' | null;
+  sources: { slug: string; title: string }[];
+  /** The assistant suggests contacting the support team. */
+  needsHuman: boolean;
+  createdAt: string;
+}
+
+export interface AssistantConversationDTO {
+  messages: AssistantMessageDTO[];
+  /** Whether an AI model writes the answers right now. */
+  aiAnswers: boolean;
+  suggestions: string[];
+}

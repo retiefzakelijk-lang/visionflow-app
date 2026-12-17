@@ -11,3 +11,4 @@ export * from './engagement';
 export * from './schemas';
 export * from './api-types';
 export * from './matching';
+export * from './assistant';

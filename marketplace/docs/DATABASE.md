@@ -107,6 +107,14 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
 - `platform_settings.matching` = `{"aiBriefReading": false}` and the `creator_interested`
   notification template.
 
+**Help assistant (migration `0009_help_assistant`):**
+
+- `assistant_messages`: each person's chat with the help assistant (question or reply, how the
+  reply was produced, the articles it cites, and whether it suggested a person).
+- `platform_settings.assistant` = `{"aiAnswers": false}`.
+- Thirteen more help articles, and the fee and payout articles brought in line with the fee being
+  included in the price and the cash-out hold.
+
 ## Integrity guarantees enforced in the database
 
 | Guarantee | Mechanism |

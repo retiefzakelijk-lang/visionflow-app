@@ -557,3 +557,8 @@ export const matchRequestSchema = z.object({
   emirate: z.enum(UAE_EMIRATES).optional().nullable(),
 });
 export type MatchRequestInput = z.input<typeof matchRequestSchema>;
+
+// ---------- Help assistant ----------
+export const assistantMessageSchema = z.object({
+  message: trimmed(1000).min(2, 'Type your question'),
+});

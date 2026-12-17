@@ -202,6 +202,7 @@ export interface SettingsResponse {
   contentChecks: { autoDeclineOnRuleFailures: boolean; spellCheck: boolean; blockOnSpelling: boolean; aiAdvisory: boolean };
   payoutRelease: { creatorCashOut: boolean; holdDays: number };
   matching: { aiBriefReading: boolean };
+  assistant: { aiAnswers: boolean };
   aiAdvisoryConfigured: boolean;
   featureFlags: Record<string, boolean>;
   featureFlagDetails: { key: string; enabled: boolean; description: string | null }[];

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ContentChecksForm, MatchingForm, PayoutReleaseForm } from '@/components/settings-forms';
+import { AssistantForm, ContentChecksForm, MatchingForm, PayoutReleaseForm } from '@/components/settings-forms';
 import { Card, ErrorState } from '@/components/ui';
 import type { SettingsResponse } from '@/lib/admin-types';
 import { apiGet } from '@/lib/server-api';
@@ -21,6 +21,9 @@ export default async function ContentAndCashOutPage() {
         </Card>
         <Card title="Match assistant" id="matching">
           <MatchingForm current={res.data.matching} aiConfigured={res.data.aiAdvisoryConfigured} />
+        </Card>
+        <Card title="Help assistant" id="assistant">
+          <AssistantForm current={res.data.assistant} aiConfigured={res.data.aiAdvisoryConfigured} />
         </Card>
       </div>
     </Section>

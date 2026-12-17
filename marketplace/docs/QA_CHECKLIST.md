@@ -150,3 +150,14 @@ Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the m
 - [ ] Creator, Wallet: the ready amount matches the deals marked "Ready to cash out"; "Cash out" opens the deal.
 - [ ] Find my match with budget 2000 and 3 influencers: a "Suggested plan" card lists who fits, the total is not above the budget, and those creators are marked "In your plan".
 - [ ] Open Find my match again: "Recent searches" lists the brief; tapping it runs it again.
+
+## 9. Manual: help assistant
+
+- [ ] Help tab, "Ask the assistant": the suggested questions show; tapping one gets an answer with a linked help article.
+- [ ] "How much commission do you take?" answers that the fee is included in the price.
+- [ ] Creator: "Where is my money?" lists their own deals and amounts, matching the Wallet.
+- [ ] "I want a refund" does not promise anything and shows "Talk to a person", which opens a support ticket.
+- [ ] A question outside the app ("What is the weather?") gets "I do not have an answer" and the hand-over button.
+- [ ] The note under the input says where answers come from, and says AI only when the admin switch is on.
+- [ ] Clear the conversation with the bin icon; it stays cleared after reopening.
+

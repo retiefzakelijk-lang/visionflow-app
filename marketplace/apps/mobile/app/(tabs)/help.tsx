@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { BookOpen, LifeBuoy, MessageCircleQuestion, Search } from 'lucide-react-native';
+import { BookOpen, LifeBuoy, MessageCircleQuestion, MessagesSquare, Search } from 'lucide-react-native';
 import { useHelpArticles, useTickets } from '@/api/queries';
-import { Button, Card, Chip, EmptyState, ErrorState, Field, ListRow, LoadingState, Section, StatusChip, Text } from '@/components';
+import { Button, Card, ChevronForward, Chip, EmptyState, ErrorState, Field, ListRow, LoadingState, Section, StatusChip, Text } from '@/components';
 import { TabHeader } from '@/features/TabHeader';
 import { HELP_CATEGORIES, TICKET_STATUS } from '@/lib/help';
 import { relativeTime } from '@/lib/format';
@@ -23,6 +23,26 @@ export default function Help() {
     <View style={{ flex: 1, backgroundColor: colors.cream50 }}>
       <TabHeader title="Help" subtitle="Answers and support" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: screenPadding, paddingBottom: space.xxxl, gap: space.lg }} keyboardShouldPersistTaps="handled">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ask the help assistant. Get an answer to any question about the app."
+          onPress={() => router.push('/assistant')}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.navy900, borderRadius: 16, padding: space.lg }, pressed && { opacity: 0.9 }]}
+          testID="open-assistant"
+        >
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.coral500, alignItems: 'center', justifyContent: 'center' }}>
+            <MessagesSquare size={22} color={colors.navy900} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyStrong" color={colors.textInverse}>
+              Ask the assistant
+            </Text>
+            <Text variant="small" color="#C9D3DD">
+              Answers about payments, offers, your wallet and your deals, any time.
+            </Text>
+          </View>
+          <ChevronForward color={colors.textInverse} />
+        </Pressable>
         <Field
           label="Search help articles"
           value={search}

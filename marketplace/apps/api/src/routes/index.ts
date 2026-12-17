@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { adminRoutes } from './admin';
+import { assistantRoutes } from './assistant';
 import { authRoutes } from './auth';
 import { campaignRoutes } from './campaigns';
 import { dealRoutes } from './deals';
@@ -22,6 +23,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(profileRoutes);
       await v1.register(legalRoutes);
       await v1.register(matchRoutes);
+      await v1.register(assistantRoutes);
       await v1.register(campaignRoutes);
       await v1.register(dealRoutes);
       await v1.register(messageRoutes);

@@ -43,6 +43,11 @@ export interface MatchingSettings {
   aiBriefReading: boolean;
 }
 
+export interface AssistantSettings {
+  /** Let an AI model write the help assistant's answers from our help articles and the person's own account. */
+  aiAnswers: boolean;
+}
+
 const DEFAULTS = {
   fees: DEFAULT_FEE_SETTINGS,
   review_workflow: {
@@ -62,6 +67,7 @@ const DEFAULTS = {
   content_checks: { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false } as ContentCheckSettings,
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
   matching: { aiBriefReading: false } as MatchingSettings,
+  assistant: { aiAnswers: false } as AssistantSettings,
   compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18 } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
