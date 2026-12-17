@@ -51,13 +51,14 @@ export const registerSchema = z
     password: passwordSchema,
     confirmPassword: z.string(),
     phoneCountryCode: z.string().regex(/^\+\d{1,4}$/, 'Use a code like +971').default('+971'),
+    // Required: we verify the number with a code by SMS or WhatsApp.
     phoneNumber: z
       .string()
       .trim()
-      .regex(/^\d{6,14}$/, 'Enter digits only')
-      .optional()
-      .nullable(),
-    acceptTerms: z.literal(true, { message: 'You must accept the Terms and Privacy Policy' }),
+      .min(1, 'Enter your mobile number')
+      .regex(/^\d{6,14}$/, 'Enter digits only'),
+    acceptTerms: z.literal(true, { message: 'You must accept the Terms of Service and Privacy Notice' }),
+    acceptRules: z.literal(true, { message: 'You must accept the rules for your account type' }),
     marketingConsent: z.boolean().default(false),
   })
   .refine((v) => v.password === v.confirmPassword, {
@@ -73,6 +74,14 @@ export const loginSchema = z.object({
     .string()
     .regex(/^\d{6}$/)
     .optional(),
+});
+
+export const phoneChannelSchema = z.enum(['sms', 'whatsapp']);
+export type PhoneChannel = z.infer<typeof phoneChannelSchema>;
+export const phoneSendSchema = z.object({ channel: phoneChannelSchema.default('sms') });
+export const updatePhoneSchema = z.object({
+  phoneCountryCode: z.string().regex(/^\+\d{1,4}$/, 'Use a code like +971'),
+  phoneNumber: z.string().trim().regex(/^\d{6,14}$/, 'Enter digits only'),
 });
 
 export const otpVerifySchema = z.object({

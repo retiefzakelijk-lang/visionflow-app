@@ -133,6 +133,14 @@ export async function createOffer(
     const biz = await sql.one<{ status: string }>(`SELECT status FROM business_profiles WHERE id=$1`, [user.businessId]);
     if (biz.status === 'suspended' || biz.status === 'restricted') throw forbidden('Your business account is restricted');
     const compliance = await getSetting(sql, 'compliance');
+    if (compliance.requirePhoneVerification) {
+      const u = await sql.one<{ phone_verified_at: Date | null }>(`SELECT phone_verified_at FROM users WHERE id=$1`, [user.id]);
+      if (!u.phone_verified_at) throw new AppError(403, 'PHONE_VERIFICATION_REQUIRED', 'Verify your mobile number before sending offers.');
+    }
+    if (compliance.requireLicenceBeforeOffers) {
+      const l = await sql.one<{ legal_submitted_at: Date | null }>(`SELECT legal_submitted_at FROM business_profiles WHERE id=$1`, [user.businessId]);
+      if (!l.legal_submitted_at) throw new AppError(403, 'LICENCE_REQUIRED', 'Upload your trade licence before sending offers. Our team then verifies it.');
+    }
     if (compliance.requireBusinessReviewBeforeOffers && biz.status !== 'active') {
       throw new AppError(403, 'BUSINESS_REVIEW_PENDING', 'Your business profile must be approved before sending offers');
     }

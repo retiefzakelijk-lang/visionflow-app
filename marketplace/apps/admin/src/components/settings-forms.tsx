@@ -385,6 +385,61 @@ export function ComplianceForm({ current }: { current: SettingsResponse['complia
   );
 }
 
+// ---------------- Company details and social links ----------------
+const SOCIAL_FIELDS = [
+  ['website', 'Website'],
+  ['instagram', 'Instagram'],
+  ['tiktok', 'TikTok'],
+  ['whatsapp', 'WhatsApp'],
+  ['x', 'X'],
+] as const;
+
+export function CompanyLinksForm({ brand, legal }: { brand: SettingsResponse['brand']; legal: SettingsResponse['legal'] }) {
+  const { pending, error, flash, save } = useSave();
+  const id = useId();
+  const [social, setSocial] = useState(brand.social);
+  const [co, setCo] = useState({ companyName: legal.companyName, companyAddress: legal.companyAddress, governingLaw: legal.governingLaw, disputeCourts: legal.disputeCourts, reviewedByLawyer: legal.reviewedByLawyer });
+  const dirty = JSON.stringify({ social, co }) !== JSON.stringify({ social: brand.social, co: { companyName: legal.companyName, companyAddress: legal.companyAddress, governingLaw: legal.governingLaw, disputeCourts: legal.disputeCourts, reviewedByLawyer: legal.reviewedByLawyer } });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void (async () => {
+          const ok = await save('PUT', '/v1/admin/settings/brand', { ...brand, social }, 'Social links saved');
+          if (ok) await save('PUT', '/v1/admin/settings/legal', { ...legal, ...co }, 'Company details saved');
+        })();
+      }}
+      className="space-y-4"
+    >
+      {SOCIAL_FIELDS.map(([k, label]) => (
+        <F key={k} id={`${id}-${k}`} label={label} hint="Full https link. Leave empty to hide the icon.">
+          <input id={`${id}-${k}`} className="input" type="url" value={social[k]} onChange={(e) => setSocial((x) => ({ ...x, [k]: e.target.value }))} />
+        </F>
+      ))}
+      <F id={`${id}-cn`} label="Company name" hint="Shown in the legal documents.">
+        <input id={`${id}-cn`} className="input" value={co.companyName} onChange={(e) => setCo((x) => ({ ...x, companyName: e.target.value }))} maxLength={160} />
+      </F>
+      <F id={`${id}-ca`} label="Company address">
+        <input id={`${id}-ca`} className="input" value={co.companyAddress} onChange={(e) => setCo((x) => ({ ...x, companyAddress: e.target.value }))} maxLength={300} />
+      </F>
+      <F id={`${id}-gl`} label="Governing law" hint="Set with your lawyer.">
+        <input id={`${id}-gl`} className="input" value={co.governingLaw} onChange={(e) => setCo((x) => ({ ...x, governingLaw: e.target.value }))} maxLength={200} />
+      </F>
+      <F id={`${id}-dc`} label="Courts or arbitration for disputes" hint="Set with your lawyer.">
+        <input id={`${id}-dc`} className="input" value={co.disputeCourts} onChange={(e) => setCo((x) => ({ ...x, disputeCourts: e.target.value }))} maxLength={200} />
+      </F>
+      <label className="flex items-start gap-2.5 text-[13px]">
+        <input type="checkbox" className="mt-0.5" checked={co.reviewedByLawyer} onChange={(e) => setCo((x) => ({ ...x, reviewedByLawyer: e.target.checked }))} />
+        <span>
+          <span className="font-semibold">A UAE lawyer has reviewed the legal documents</span>
+          <span className="block text-[12px] text-muted">Only tick this after a real review. It removes the draft notice in the apps.</span>
+        </span>
+      </label>
+      <SaveBar pending={pending} flash={flash} error={error} disabled={!dirty} />
+    </form>
+  );
+}
+
 export function ContentChecksForm({ current, aiConfigured }: { current: SettingsResponse['contentChecks']; aiConfigured: boolean }) {
   const { pending, error, flash, save } = useSave();
   const [v, setV] = useState(current);

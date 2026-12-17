@@ -103,13 +103,19 @@ async function main() {
   );
   const admin = await api.req<AuthSession>('POST', '/v1/auth/login', undefined, { email: adminEmail, password: adminPassword, totp: totpAt(adminSecret) });
 
+  let demoPhone = 500000100;
   async function account(role: 'business' | 'creator', local: string, fullName: string) {
     const email = `${local}@${DEMO_DOMAIN}`;
+    const phoneNumber = String(demoPhone++);
     const s = await api.req<AuthSession>('POST', '/v1/auth/register', undefined, {
-      role, fullName, email, password: demoPassword, confirmPassword: demoPassword, phoneCountryCode: '+971', phoneNumber: '500000000', acceptTerms: true, marketingConsent: false,
+      role, fullName, email, password: demoPassword, confirmPassword: demoPassword, phoneCountryCode: '+971', phoneNumber, acceptTerms: true, acceptRules: true, marketingConsent: false,
     });
     const msg = await sql.one<{ body: string }>(`SELECT body FROM outbound_messages WHERE recipient=$1 ORDER BY created_at DESC LIMIT 1`, [email]);
     await api.req('POST', '/v1/auth/verify', s.accessToken, { channel: 'email', code: /(\d{6})/.exec(msg.body)![1] });
+    // Phone verification goes through the same flow as a real sign-up (demo codes are logged, never sent).
+    await api.req('POST', '/v1/auth/phone/send', s.accessToken, { channel: 'sms' });
+    const sms = await sql.one<{ body: string }>(`SELECT body FROM outbound_messages WHERE recipient=$1 AND channel='sms' ORDER BY created_at DESC LIMIT 1`, [`+971${phoneNumber}`]);
+    await api.req('POST', '/v1/auth/verify', s.accessToken, { channel: 'phone', code: /(\d{6})/.exec(sms.body)![1] });
     return { email, token: s.accessToken };
   }
 
@@ -156,9 +162,8 @@ async function main() {
   const creators: Record<string, { token: string; creatorId: string; packageId: string; def: (typeof creatorDefs)[number] }> = {};
   for (const d of creatorDefs) {
     const u = await account('creator', d.local, d.name);
-    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: d.emirate ?? 'Dubai', city: d.emirate ?? 'Dubai', languages: d.languages, categorySlugs: d.cats, audienceGroups: d.audience });
     const avatar = await api.upload(u.token, 'avatar', solidPng(d.colour, 120, 120), 'image/png');
-    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: d.emirate ?? 'Dubai', city: d.emirate ?? 'Dubai', languages: d.languages, categorySlugs: d.cats, audienceGroups: d.audience, avatarUploadId: avatar }).catch(() => undefined);
+    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: d.emirate ?? 'Dubai', city: d.emirate ?? 'Dubai', languages: d.languages, categorySlugs: d.cats, audienceGroups: d.audience, avatarUploadId: avatar });
     await api.req('PUT', '/v1/creator/social-accounts', u.token, {
       platform: d.platform, handle: `@${d.local}.sample`, profileUrl: `https://${d.platform}.com/${d.local}.sample`, followers: d.followers, avgViews: d.avgViews, avgLikes: d.likes, avgComments: d.comments, uaeAudienceBps: d.uae,
     });

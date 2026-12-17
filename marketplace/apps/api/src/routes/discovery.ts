@@ -1,6 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { UAE_EMIRATES, creatorSearchSchema, type PublicConfigDTO } from '@cm/shared';
+import {
+  LEGAL_DOCUMENTS,
+  TERMS_VERSION,
+  UAE_EMIRATES,
+  creatorSearchSchema,
+  renderLegalDocument,
+  type LegalDocKind,
+  type LegalDocumentsDTO,
+  type PublicConfigDTO,
+} from '@cm/shared';
 import { track } from '../lib/analytics';
 import { paymentMode } from '../services/payments';
 import { creatorProfile, listCategories, searchCreators } from '../services/profiles';
@@ -38,6 +47,20 @@ export async function discoveryRoutes(app: FastifyInstance) {
       legal: { termsUrl: legal.termsUrl, privacyUrl: legal.privacyUrl, refundPolicyUrl: legal.refundPolicyUrl },
       promotion: { business, creator },
       featureFlags: flags,
+    };
+  });
+
+  /**
+   * The legal documents the apps show and ask people to accept. Company details come from settings;
+   * `reviewedByLawyer` stays false until the owner confirms a UAE lawyer reviewed the texts.
+   */
+  app.get('/legal-documents', async (): Promise<LegalDocumentsDTO> => {
+    const legal = await getSetting(ctx.db.sql, 'legal');
+    const values = { company: legal.companyName, address: legal.companyAddress, law: legal.governingLaw, courts: legal.disputeCourts };
+    return {
+      version: TERMS_VERSION,
+      reviewedByLawyer: !!legal.reviewedByLawyer,
+      documents: (Object.keys(LEGAL_DOCUMENTS) as LegalDocKind[]).map((k) => renderLegalDocument(k, values)),
     };
   });
 

@@ -9,8 +9,12 @@ export interface ReviewWorkflowSettings {
   offerExpiryHours: number;
 }
 
-export interface BrandSettings { name: string; supportEmail: string; primaryColor: string; accentColor: string }
-export interface LegalSettings { termsUrl: string; privacyUrl: string; refundPolicyUrl: string; disclosureGuidance: string }
+export interface BrandSettings { name: string; supportEmail: string; primaryColor: string; accentColor: string; social: { website: string; instagram: string; tiktok: string; whatsapp: string; x: string } }
+export interface LegalSettings {
+  termsUrl: string; privacyUrl: string; refundPolicyUrl: string; disclosureGuidance: string;
+  /** Shown in the legal documents. The apps show a "draft" notice until reviewedByLawyer is true. */
+  companyName: string; companyAddress: string; governingLaw: string; disputeCourts: string; reviewedByLawyer: boolean;
+}
 export interface ComplianceSettings {
   requirePermitForActivation: boolean;
   showPermitStatusPublicly: boolean;
@@ -20,6 +24,12 @@ export interface ComplianceSettings {
   /** A creator must have their identity verified by staff before a payout can start. */
   requireCreatorIdentityForPayout: boolean;
   minimumCreatorAge: number;
+  /** Email and mobile number must both be verified before offers can be sent or a profile submitted. */
+  requirePhoneVerification: boolean;
+  /** A business must submit its trade licence before it can send offers. */
+  requireLicenceBeforeOffers: boolean;
+  /** A creator must upload a profile photo before submitting their profile. */
+  requireCreatorPhoto: boolean;
 }
 
 export interface ContentCheckSettings {
@@ -57,18 +67,19 @@ const DEFAULTS = {
     platformPreReviewRequired: false,
     offerExpiryHours: 72,
   } as ReviewWorkflowSettings,
-  brand: { name: 'Creator Marketplace', supportEmail: 'support@example.com', primaryColor: '#102B46', accentColor: '#FF6B52' } as BrandSettings,
+  brand: { name: 'Creator Marketplace', supportEmail: 'support@example.com', primaryColor: '#102B46', accentColor: '#FF6B52', social: { website: '', instagram: '', tiktok: '', whatsapp: '', x: '' } } as BrandSettings,
   legal: {
     termsUrl: 'https://example.com/terms',
     privacyUrl: 'https://example.com/privacy',
     refundPolicyUrl: 'https://example.com/refunds',
     disclosureGuidance: '',
+    companyName: '', companyAddress: '', governingLaw: '', disputeCourts: '', reviewedByLawyer: false,
   } as LegalSettings,
   content_checks: { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false } as ContentCheckSettings,
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
   matching: { aiBriefReading: false } as MatchingSettings,
   assistant: { aiAnswers: false } as AssistantSettings,
-  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18 } as ComplianceSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: true, requireLicenceBeforeOffers: true, requireCreatorPhoto: true } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
 

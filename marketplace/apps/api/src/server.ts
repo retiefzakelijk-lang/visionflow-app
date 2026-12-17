@@ -11,6 +11,7 @@ import { LocalDiskStorage } from './providers/storage/local';
 import { MockPaymentProvider } from './providers/payments/mock';
 import { UnavailablePaymentProvider } from './providers/payments/none';
 import { LogEmailProvider } from './providers/email';
+import { LogPhoneProvider } from './providers/phone';
 import { ExpoPushProvider, LogPushProvider } from './providers/push';
 import { UrlSigner } from './lib/signed-urls';
 import { NotConnectedSocialVerification } from './providers/social';
@@ -76,6 +77,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     storage: new LocalDiskStorage(cfg.STORAGE_DIR),
     payments,
     email: new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
+    phone: new LogPhoneProvider(db.sql, log.info, cfg.NODE_ENV),
     push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
     signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),
     spell: new HunspellSpellChecker(),
@@ -96,7 +98,8 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
       serializers: { req: (req: { method: string; url: string; ip?: string }) => ({ method: req.method, url: req.url.split('?')[0], remoteAddress: req.ip }) },
     },
     bodyLimit: 1024 * 1024,
-    trustProxy: cfg.TRUST_PROXY > 0 ? cfg.TRUST_PROXY : false,
+    // Trust the nearest N proxy hops (same meaning as a numeric trustProxy; the function form type-checks on every Fastify 5 release).
+    trustProxy: cfg.TRUST_PROXY > 0 ? (_address: string, hop: number) => hop < cfg.TRUST_PROXY : false,
   });
   const ctx = opts.ctx ?? buildContext(cfg, {
     info: (m) => app.log.info(m),

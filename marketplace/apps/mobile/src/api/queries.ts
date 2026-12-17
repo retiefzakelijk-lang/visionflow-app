@@ -18,7 +18,7 @@ import type {
   MyPromotionDTO,
   NotificationDTO,
   Page,
-  PublicConfigDTO,
+  LegalDocumentsDTO, PublicConfigDTO,
   MatchRequestSummary,
   RecommendedBusiness,
   StatsDTO,
@@ -216,4 +216,8 @@ export function useInvalidateDeal() {
     void qc.invalidateQueries({ queryKey: qk.notifications });
     void qc.invalidateQueries({ queryKey: qk.conversations });
   };
+}
+
+export function useLegalDocuments() {
+  return useQuery({ queryKey: ['legal-documents'] as const, queryFn: () => api.get<LegalDocumentsDTO>('/v1/legal-documents', { anonymous: true }), staleTime: 10 * 60_000 });
 }

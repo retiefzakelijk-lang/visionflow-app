@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ComplianceForm } from '@/components/settings-forms';
+import { CompanyLinksForm, ComplianceForm } from '@/components/settings-forms';
 import { Card, ErrorState, KV } from '@/components/ui';
 import type { SettingsResponse } from '@/lib/admin-types';
 import { apiGet } from '@/lib/server-api';
@@ -33,6 +33,9 @@ export default async function CompliancePage() {
               ]}
             />
             <p className="mt-3 text-[12px] text-muted">Read-only here: the API&apos;s legal settings endpoint would drop fields it does not know about, so edits are made through a reviewed change.</p>
+          </Card>
+          <Card title="Company details and social links" id="company">
+            <CompanyLinksForm brand={brand} legal={legal} />
           </Card>
           <Card title="Brand and payments" id="brand">
             <KV

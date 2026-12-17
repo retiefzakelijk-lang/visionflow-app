@@ -130,6 +130,13 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
 - `users.mfa_secret` now holds an encrypted value (`enc:v1:…`); older plain values are
   encrypted on the next staff sign-in.
 
+### Migration 0012: phone codes and terms acceptance
+
+- `outbound_messages.channel` now allows `email`, `sms`, `whatsapp`, `push`.
+- `users.phone_verified_number`: the number that was verified. A number can be verified on one account only.
+- `terms_acceptances`: one row per accepted document (`terms`, `privacy`, `creator_rules`, `business_rules`, `payment_terms`) with version, context (`signup`, `payment`, `update`), deal id, IP and time.
+- `platform_settings`: new compliance flags (`requirePhoneVerification`, `requireLicenceBeforeOffers`, `requireCreatorPhoto`), legal company details (`companyName`, `companyAddress`, `governingLaw`, `disputeCourts`, `reviewedByLawyer`) and `brand.social` links.
+
 ## Integrity guarantees enforced in the database
 
 | Guarantee | Mechanism |

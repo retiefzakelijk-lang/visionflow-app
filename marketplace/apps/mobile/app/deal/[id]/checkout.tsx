@@ -337,10 +337,10 @@ export default function Checkout() {
         <Checkbox
           checked={agreed}
           onChange={setAgreed}
-          label={`I agree to the deal terms with ${deal.creator.name}`}
-          description="Including the deliverables, deadline, revisions and usage rights in this deal."
+          label={`I agree to the Payment Terms and the deal terms with ${deal.creator.name}`}
+          description="Including the deliverables, deadline, revisions, usage rights and the cancellation and refund rules in this deal."
         />
-        <LegalLinks refund />
+        <LegalLinks kinds={['payment_terms', 'terms', 'privacy']} />
       </Card>
     </Screen>
   );

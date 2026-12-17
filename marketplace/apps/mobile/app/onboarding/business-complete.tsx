@@ -12,21 +12,18 @@ export default function BusinessComplete() {
   return (
     <Screen
       footer={
-        <View style={{ gap: space.sm }}>
-          <Button label="Add trade licence details" onPress={() => router.push('/legal')} testID="business-legal" />
-          <Button label="Do this later" variant="secondary" onPress={() => router.replace('/discover')} />
-        </View>
+        <Button label="Upload trade licence" onPress={() => router.push('/legal')} testID="business-legal" />
       }
     >
       <Stack.Screen options={{ title: '', headerBackVisible: false }} />
       <View style={{ gap: space.lg, alignItems: 'flex-start', paddingTop: space.xxl }}>
         <CheckCircle2 size={48} color={colors.success} />
         <Text variant="display">You're set up</Text>
-        <Text muted>Browse creators, compare their packages and send an offer. You only pay once a creator accepts.</Text>
+        <Text muted>Next, verify your business. After that you can browse creators and send offers. You only pay once a creator accepts.</Text>
         <Banner
           tone="info"
-          title="One more step before your first payment"
-          body="UAE businesses need a valid trade licence. Add your licence number, a copy of the licence and the authorised signatory. Our team checks it, usually within one working day."
+          title="Required: verify your business"
+          body="Upload your valid trade licence, add the licence number and the authorised signatory. You cannot send offers until this is submitted, and you cannot pay until our team has verified it."
         />
         {pending ? <Banner tone="info" body="We're reviewing your business details. You can browse and prepare offers in the meantime." /> : null}
       </View>

@@ -27,6 +27,7 @@ import { notify } from './notifications';
 import { assertCanTransact } from './offers';
 import { dealPromotion } from './promotions';
 import { assertBusinessCanPay, assertCreatorCanBePaid } from './legal';
+import { recordAcceptance } from './terms';
 import { getFeeSettings, getSetting } from './settings';
 
 export interface PaymentRow {
@@ -139,6 +140,8 @@ export async function createCheckoutSession(
     const biz = await sql.one<{ status: string }>(`SELECT status FROM business_profiles WHERE id=$1`, [deal.business_id]);
     if (biz.status === 'suspended' || biz.status === 'restricted') throw forbidden('Your business account is restricted');
     await assertBusinessCanPay(sql, deal.business_id);
+    // The business accepted the Payment Terms with this payment (agreeToTerms is required by the schema).
+    if (!replay) await recordAcceptance(sql, user.id, ['payment_terms'], 'payment', { dealId: deal.id });
 
     const paid = await sql.maybe(`SELECT 1 FROM payments WHERE deal_id=$1 AND status = ANY($2)`, [deal.id, SUCCESS_STATUSES]);
     if (paid) throw conflict('ALREADY_PAID', 'This deal has already been paid.');

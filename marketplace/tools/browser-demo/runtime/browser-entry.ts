@@ -104,7 +104,7 @@ export function serve(app: FastifyInstance, frame: () => Window | null, onOutbou
   const check = async () => {
     const r = await db.query<OutboundMessage>(
       `SELECT id, channel, recipient, subject, body, created_at::text AS "createdAt" FROM outbound_messages
-        WHERE created_at >= $1::timestamptz AND channel IN ('email','sms') ORDER BY created_at`,
+        WHERE created_at >= $1::timestamptz AND channel IN ('email','sms','whatsapp') ORDER BY created_at`,
       [await since],
     );
     const fresh = r.rows.filter((m) => !seen.has(m.id));

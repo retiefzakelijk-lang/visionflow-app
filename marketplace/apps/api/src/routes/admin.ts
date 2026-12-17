@@ -730,9 +730,11 @@ export async function adminRoutes(app: FastifyInstance) {
       });
       return input;
     });
-  simpleSetting('brand', z.object({ name: z.string().min(2).max(60), supportEmail: z.string().email(), primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/), accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/) }));
-  simpleSetting('legal', z.object({ termsUrl: z.string().url(), privacyUrl: z.string().url(), refundPolicyUrl: z.string().url(), disclosureGuidance: z.string().max(2000), permitRequirement: z.string().max(200) }));
-  simpleSetting('compliance', z.object({ requirePermitForActivation: z.boolean(), showPermitStatusPublicly: z.boolean(), requireBusinessReviewBeforeOffers: z.boolean(), requireBusinessVerificationToPay: z.boolean().default(true), requireCreatorIdentityForPayout: z.boolean().default(true), minimumCreatorAge: z.number().int().min(18).max(25).default(18) }));
+  simpleSetting('brand', z.object({ name: z.string().min(2).max(60), supportEmail: z.string().email(), primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/), accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    // Our own pages. Leave a link empty to hide its icon. Only https links are accepted.
+    social: z.object(Object.fromEntries(['website', 'instagram', 'tiktok', 'whatsapp', 'x'].map((k) => [k, z.union([z.literal(''), z.string().url().max(300).refine((u) => u.startsWith('https://'), 'Use an https link')]).default('')]))).default({}) }));
+  simpleSetting('legal', z.object({ termsUrl: z.string().url(), privacyUrl: z.string().url(), refundPolicyUrl: z.string().url(), disclosureGuidance: z.string().max(2000), permitRequirement: z.string().max(200), companyName: z.string().max(160).default(''), companyAddress: z.string().max(300).default(''), governingLaw: z.string().max(200).default(''), disputeCourts: z.string().max(200).default(''), reviewedByLawyer: z.boolean().default(false) }));
+  simpleSetting('compliance', z.object({ requirePermitForActivation: z.boolean(), showPermitStatusPublicly: z.boolean(), requireBusinessReviewBeforeOffers: z.boolean(), requireBusinessVerificationToPay: z.boolean().default(true), requireCreatorIdentityForPayout: z.boolean().default(true), minimumCreatorAge: z.number().int().min(18).max(25).default(18), requirePhoneVerification: z.boolean().default(true), requireLicenceBeforeOffers: z.boolean().default(true), requireCreatorPhoto: z.boolean().default(true) }));
 
   simpleSetting('content_checks', z.object({ autoDeclineOnRuleFailures: z.boolean(), spellCheck: z.boolean(), blockOnSpelling: z.boolean(), aiAdvisory: z.boolean() }));
 

@@ -24,6 +24,7 @@ import {
   refreshCreatorSearch,
 } from '../services/profiles';
 import { enrolIfEligible } from '../services/promotions';
+import { getSetting } from '../services/settings';
 import { assertOwnedUploads } from '../services/uploads';
 import { parse, requireRole, requireUser } from '../server';
 
@@ -115,6 +116,10 @@ export async function profileRoutes(app: FastifyInstance) {
       if (cats.length !== input.categorySlugs.length) throw badRequest('Choose valid niches', { categorySlugs: 'Unknown category' });
       if (input.avatarUploadId) await assertOwnedUploads(sql, [input.avatarUploadId], user.id, ['avatar']);
       let creatorId = user.creatorId;
+      if ((await getSetting(sql, 'compliance')).requireCreatorPhoto && !input.avatarUploadId) {
+        const had = creatorId ? await sql.maybe<{ avatar_upload_id: string | null }>(`SELECT avatar_upload_id FROM creator_profiles WHERE id=$1`, [creatorId]) : null;
+        if (!had?.avatar_upload_id) throw badRequest('Add a clear photo of yourself', { avatarUploadId: 'A profile photo is required' });
+      }
       if (creatorId) {
         await sql.exec(
           `UPDATE creator_profiles SET display_name=$2, legal_name=$3, bio=$4, avatar_upload_id=COALESCE($5, avatar_upload_id), country_code=$6, emirate=$7, city=$8, languages=$9, available_for_work=$10, audience_groups=COALESCE($11, audience_groups) WHERE id=$1`,
@@ -295,6 +300,15 @@ export async function profileRoutes(app: FastifyInstance) {
         [cid],
       );
       const missing: Record<string, string> = {};
+      const gate = await getSetting(sql, 'compliance');
+      if (gate.requirePhoneVerification) {
+        const u = await sql.one<{ phone_verified_at: Date | null }>(`SELECT phone_verified_at FROM users WHERE id=$1`, [user.id]);
+        if (!u.phone_verified_at) missing.phone = 'Verify your mobile number';
+      }
+      if (gate.requireCreatorPhoto) {
+        const a = await sql.one<{ avatar_upload_id: string | null }>(`SELECT avatar_upload_id FROM creator_profiles WHERE id=$1`, [cid]);
+        if (!a.avatar_upload_id) missing.profilePhoto = 'Add a clear photo of yourself';
+      }
       if (!checks.socials) missing.socialAccounts = 'Add at least one social platform';
       if (!checks.packages) missing.packages = 'Add at least one package';
       if (checks.portfolio < 3) missing.portfolio = 'Add at least 3 portfolio examples';

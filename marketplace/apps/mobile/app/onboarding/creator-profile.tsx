@@ -53,6 +53,10 @@ export default function CreatorProfileForm() {
 
   const submit = handleSubmit(async (parsed) => {
     setFormError(null);
+    if (!parsed.avatarUploadId && !existing.data?.avatarUrl) {
+      setFormError('A profile photo is required. Businesses need to see who they are working with.');
+      return;
+    }
     try {
       const me = await api.put<MeUser>('/v1/creator/profile', parsed);
       setUser(me);
@@ -83,7 +87,7 @@ export default function CreatorProfileForm() {
           </View>
         ) : null}
         {formError ? <Banner tone="danger" body={formError} /> : null}
-        <ImageUploadField label="Profile photo" purpose="avatar" currentUrl={existing.data?.avatarUrl} initials={initialsOf(watch('displayName'))} onUploaded={(id) => setValue('avatarUploadId', id ?? '')} />
+        <ImageUploadField label="Profile photo (required)" purpose="avatar" currentUrl={existing.data?.avatarUrl} initials={initialsOf(watch('displayName'))} onUploaded={(id) => setValue('avatarUploadId', id ?? '')} />
         <Controller control={control} name="displayName" render={({ field, fieldState }) => <Field label="Display name" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={fieldState.error?.message} maxLength={80} />} />
         <Controller
           control={control}

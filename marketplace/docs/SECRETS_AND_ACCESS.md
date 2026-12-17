@@ -91,3 +91,8 @@ can be read by anyone, so a secret must never be given one of those names.
   not enough.
 
 See `SECURITY.md` for what the code protects and what must be set up around it.
+
+
+## 7. Messaging provider (SMS and WhatsApp)
+
+Real delivery of phone codes needs an account with a messaging provider. Its keys are server secrets (never `EXPO_PUBLIC_*`). Until a real adapter replaces `LogPhoneProvider`, codes are only logged in sandbox and never sent. Register a UAE sender ID for SMS and get a WhatsApp template approved before launch.

@@ -1,0 +1,58 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { call, expectOk, latestPhoneCode, register, setupApp } from './helpers';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await setupApp();
+});
+afterAll(async () => app?.close());
+
+type Err = { error: { code: string; fields?: Record<string, string> } };
+
+describe('sign-up: terms, phone codes and legal documents', () => {
+  it('sign-up needs the rules checkbox and a phone number', async () => {
+    const base = { role: 'creator', fullName: 'A B', phoneCountryCode: '+971', phoneNumber: '501234567', acceptTerms: true, acceptRules: true, marketingConsent: false, password: 'correct-horse-42', confirmPassword: 'correct-horse-42' };
+    expect((await call(app, 'POST', '/v1/auth/register', undefined, { ...base, email: 'norules@test.example', acceptRules: false })).status).toBe(400);
+    expect((await call(app, 'POST', '/v1/auth/register', undefined, { ...base, email: 'nophone@test.example', phoneNumber: '' })).status).toBe(400);
+  });
+
+  it('records the accepted documents and their version at sign-up', async () => {
+    const u = await register(app, 'business');
+    const rows = await app.ctx.db.sql.many<{ document: string; context: string }>(`SELECT document, context FROM terms_acceptances WHERE user_id=$1`, [u.userId]);
+    expect(rows.map((r) => r.document).sort()).toEqual(['business_rules', 'privacy', 'terms']);
+    expect(rows.every((r) => r.context === 'signup')).toBe(true);
+  });
+
+  it('verifies a phone by SMS and by WhatsApp, rejects wrong codes', async () => {
+    const u = await register(app, 'creator', { verifyPhone: false });
+    const phone = `+971${u.phoneNumber}`;
+    await expectOk(call(app, 'POST', '/v1/auth/phone/send', u.token, { channel: 'whatsapp' }));
+    const sent = await latestPhoneCode(app, phone);
+    expect(sent.channel).toBe('whatsapp');
+    const wrong = await call<Err>(app, 'POST', '/v1/auth/verify', u.token, { channel: 'phone', code: sent.code === '000000' ? '111111' : '000000' });
+    expect(wrong.status).toBe(400);
+    await expectOk(call(app, 'POST', '/v1/auth/verify', u.token, { channel: 'phone', code: sent.code }));
+    const again = await expectOk(call<{ sent: boolean; alreadyVerified?: boolean }>(app, 'POST', '/v1/auth/phone/send', u.token, { channel: 'sms' }));
+    expect(again.alreadyVerified).toBe(true);
+  });
+
+  it('a number verified on one account cannot be verified on another, and changing it clears verification', async () => {
+    const a = await register(app, 'creator');
+    const b = await register(app, 'creator', { verifyPhone: false });
+    const rejected = await call<Err>(app, 'PUT', '/v1/me/phone', b.token, { phoneCountryCode: '+971', phoneNumber: a.phoneNumber });
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.error.code).toBe('PHONE_IN_USE');
+
+    const fresh = String(500000000 + Math.floor(Math.random() * 99999999));
+    await expectOk(call(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: fresh }));
+    const row = await app.ctx.db.sql.one<{ phone_verified_at: string | null }>(`SELECT phone_verified_at FROM users WHERE id=$1`, [a.userId]);
+    expect(row.phone_verified_at).toBeNull();
+  });
+
+  it('serves the legal documents with a draft flag and the company details', async () => {
+    const docs = await expectOk(call<{ version: string; reviewedByLawyer: boolean; documents: { kind: string; body?: string; title: string }[] }>(app, 'GET', '/v1/legal-documents', undefined));
+    expect(docs.reviewedByLawyer).toBe(false);
+    expect(docs.documents.map((d) => d.kind)).toEqual(expect.arrayContaining(['terms', 'privacy', 'creator_rules', 'business_rules', 'payment_terms']));
+  });
+});

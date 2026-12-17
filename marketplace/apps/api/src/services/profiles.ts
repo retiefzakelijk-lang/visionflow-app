@@ -326,12 +326,12 @@ export async function meDTO(ctx: AppContext, userId: string, sql: Sql = ctx.db.s
   const u = await sql.one<{
     id: string; email: string; full_name: string; role: MeUser['role']; status: MeUser['status']; email_verified_at: Date | null; phone: string | null; phone_verified_at: Date | null; mfa_enabled_at: Date | null; permissions: string[]; marketing_consent: boolean;
   }>(`SELECT * FROM users WHERE id=$1`, [userId]);
-  const b = await sql.maybe<{ id: string; business_name: string; status: string; logo_upload_id: string | null; onboarding_completed_at: Date | null }>(
-    `SELECT id, business_name, status, logo_upload_id, onboarding_completed_at FROM business_profiles WHERE owner_user_id=$1`,
+  const b = await sql.maybe<{ id: string; business_name: string; status: string; logo_upload_id: string | null; onboarding_completed_at: Date | null; verification_status: string; legal_submitted_at: Date | null }>(
+    `SELECT id, business_name, status, logo_upload_id, onboarding_completed_at, verification_status, legal_submitted_at FROM business_profiles WHERE owner_user_id=$1`,
     [userId],
   );
-  const c = await sql.maybe<{ id: string; display_name: string; profile_status: string; permit_status: string; avatar_upload_id: string | null }>(
-    `SELECT id, display_name, profile_status, permit_status, avatar_upload_id FROM creator_profiles WHERE user_id=$1`,
+  const c = await sql.maybe<{ id: string; display_name: string; profile_status: string; permit_status: string; avatar_upload_id: string | null; identity_status: string }>(
+    `SELECT id, display_name, profile_status, permit_status, avatar_upload_id, identity_status FROM creator_profiles WHERE user_id=$1`,
     [userId],
   );
   return {
@@ -347,10 +347,11 @@ export async function meDTO(ctx: AppContext, userId: string, sql: Sql = ctx.db.s
     permissions: u.permissions,
     marketingConsent: u.marketing_consent,
     business: b
-      ? { id: b.id, name: b.business_name, status: b.status as never, logoUrl: fileUrl(ctx, b.logo_upload_id), onboardingComplete: !!b.onboarding_completed_at }
+      ? { id: b.id, name: b.business_name, status: b.status as never, logoUrl: fileUrl(ctx, b.logo_upload_id), onboardingComplete: !!b.onboarding_completed_at,
+          legalStatus: (!b.legal_submitted_at ? 'not_submitted' : b.verification_status === 'verified' ? 'verified' : b.verification_status === 'rejected' ? 'rejected' : 'pending') as never }
       : null,
     creator: c
-      ? { id: c.id, displayName: c.display_name, status: c.profile_status as never, permitStatus: c.permit_status as never, avatarUrl: fileUrl(ctx, c.avatar_upload_id), payoutStatus: await payoutAccountStatus(ctx, c.id) }
+      ? { id: c.id, displayName: c.display_name, status: c.profile_status as never, permitStatus: c.permit_status as never, avatarUrl: fileUrl(ctx, c.avatar_upload_id), payoutStatus: await payoutAccountStatus(ctx, c.id), identityStatus: c.identity_status as never }
       : null,
   };
 }

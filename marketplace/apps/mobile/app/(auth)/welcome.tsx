@@ -5,6 +5,7 @@ import { Building2, Camera, Handshake, ShieldCheck, type LucideIcon } from 'luci
 import { Button, Text } from '@/components';
 import { BrandMark } from '@/features/BrandMark';
 import { colors, radius, screenPadding, space } from '@/theme';
+import { SocialLinks } from '@/features/SocialLinks';
 
 function Point({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
   return (
@@ -49,6 +50,9 @@ export default function Welcome() {
         <Button label="Continue as a business" icon={Building2} onPress={() => router.push({ pathname: '/register', params: { role: 'business' } })} />
         <Button label="Continue as a creator" icon={Camera} variant="secondary" onPress={() => router.push({ pathname: '/register', params: { role: 'creator' } })} />
         <Button label="Log in" variant="ghost" onPress={() => router.push('/sign-in')} />
+        <View style={{ alignItems: 'center' }}>
+          <SocialLinks />
+        </View>
       </SafeAreaView>
     </View>
   );

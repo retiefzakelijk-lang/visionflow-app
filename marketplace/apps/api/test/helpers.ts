@@ -64,8 +64,19 @@ async function latestCode(app: FastifyInstance, email: string): Promise<string> 
   return /(\d{6})/.exec(row.body)![1]!;
 }
 
-export async function register(app: FastifyInstance, role: 'business' | 'creator', opts: { verify?: boolean } = {}) {
+/** The code most recently sent to a mobile number, by SMS or WhatsApp. */
+export async function latestPhoneCode(app: FastifyInstance, phone: string) {
+  const row = await app.ctx.db.sql.one<{ body: string; channel: string }>(
+    `SELECT body, channel FROM outbound_messages WHERE recipient=$1 AND channel IN ('sms','whatsapp') ORDER BY created_at DESC LIMIT 1`,
+    [phone],
+  );
+  return { code: /(\d{6})/.exec(row.body)![1]!, channel: row.channel };
+}
+
+export async function register(app: FastifyInstance, role: 'business' | 'creator', opts: { verify?: boolean; verifyPhone?: boolean } = {}) {
   const email = `${role}-${randomUUID().slice(0, 8)}@test.example`;
+  // Every account needs its own number, because a number can be verified on one account only.
+  const phoneNumber = String(500000000 + Math.floor(Math.random() * 99999999));
   const session = await expectOk(
     call<AuthSession>(app, 'POST', '/v1/auth/register', undefined, {
       role,
@@ -74,16 +85,22 @@ export async function register(app: FastifyInstance, role: 'business' | 'creator
       password: 'correct-horse-42',
       confirmPassword: 'correct-horse-42',
       phoneCountryCode: '+971',
-      phoneNumber: '501234567',
+      phoneNumber,
       acceptTerms: true,
+      acceptRules: true,
       marketingConsent: false,
     }),
   );
   if (opts.verify !== false) {
     const code = await latestCode(app, email);
     await expectOk(call(app, 'POST', '/v1/auth/verify', session.accessToken, { channel: 'email', code }));
+    if (opts.verifyPhone !== false) {
+      await expectOk(call(app, 'POST', '/v1/auth/phone/send', session.accessToken, { channel: 'sms' }));
+      const sms = await latestPhoneCode(app, `+971${phoneNumber}`);
+      await expectOk(call(app, 'POST', '/v1/auth/verify', session.accessToken, { channel: 'phone', code: sms.code }));
+    }
   }
-  return { email, token: session.accessToken, refreshToken: session.refreshToken, userId: session.user.id };
+  return { email, phoneNumber, token: session.accessToken, refreshToken: session.refreshToken, userId: session.user.id };
 }
 
 export async function upload(app: FastifyInstance, token: string, purpose: string, opts: { mime?: string; bytes?: Buffer; dealId?: string } = {}) {
@@ -155,8 +172,10 @@ export async function createAdmin(app: FastifyInstance, permissions: string[] = 
 
 export async function createCreator(app: FastifyInstance, admin: { token: string }, opts: { price?: number; deliveryMode?: 'posted' | 'ugc_only'; revisions?: number; payoutReady?: boolean; legal?: 'none' | 'submitted' | 'verified' } = {}) {
   const u = await register(app, 'creator');
+  const avatar = await upload(app, u.token, 'avatar');
   await expectOk(
     call(app, 'PUT', '/v1/creator/profile', u.token, {
+      avatarUploadId: avatar.uploadId,
       displayName: `Creator ${u.email.slice(8, 12)}`,
       bio: 'Food and lifestyle creator in Dubai.',
       emirate: 'Dubai',

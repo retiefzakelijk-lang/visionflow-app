@@ -200,3 +200,19 @@ No official source prescribes a KYC list for an unregulated marketplace. If paym
 8. Abu Dhabi-based creators: ADDED licence in addition to the federal permit.
 9. Current regulator name and portal (NMA versus Media Council) and current fee/validity.
 10. UAE PASS SPA terms: permitted use of `idn`, storage rules, SOP1 handling, button branding.
+
+
+## Sign-up verification and terms (added 2026-12-17)
+
+What the app enforces:
+
+- Email code and mobile code (text message or WhatsApp) at sign-up. Offers need a verified mobile number.
+- Businesses must submit a trade licence, licence number and signatory before sending offers, and staff must verify it before paying.
+- Creators must have a profile photo before submitting, and identity (UAE PASS, Emirates ID or passport) verified by staff before payout. Payouts go only to the verified name.
+- Sign-up needs two ticks: Terms and Privacy, and the role rules (Creator Rules or Business Rules). Checkout needs the Payment Terms tick. Every acceptance is stored with version, time and IP in `terms_acceptances`.
+
+What is still open (needs the owner or a provider):
+
+- Real SMS and WhatsApp delivery. The current `LogPhoneProvider` only logs codes. A provider account is needed, with a registered UAE sender ID for SMS and an approved template for WhatsApp.
+- UAE PASS stays off until Telecommunications and Digital Government Regulatory Authority (TDRA) credentials are issued.
+- The texts in `packages/shared/src/legal-docs.ts` are drafts. A UAE lawyer must review them and company details must be filled in under Admin settings, then `reviewedByLawyer` set. Until then the apps show a draft notice.

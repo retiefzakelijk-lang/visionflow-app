@@ -164,7 +164,7 @@ iframe{border:0;width:100%;height:100%;display:block}
   function showMessages(list) {
     for (const m of list) {
       const code = codeOf(m.body);
-      const via = m.channel === 'sms' ? 'Text' : 'Email';
+      const via = m.channel === 'sms' ? 'Text' : m.channel === 'whatsapp' ? 'WhatsApp' : 'Email';
       inboxItems.unshift({ ...m, code, via });
       const t = document.createElement('div');
       t.className = 'toast';

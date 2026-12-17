@@ -83,7 +83,8 @@ describe('offers and negotiation', () => {
   it('unapproved creators cannot receive offers; suspended users cannot transact', async () => {
     const business = await createBusiness(app);
     const pending = await register(app, 'creator');
-    await expectOk(call(app, 'PUT', '/v1/creator/profile', pending.token, { displayName: 'Pending', bio: 'Not yet approved creator.', emirate: 'Dubai', city: 'Dubai', languages: ['English'], categorySlugs: ['food'] }));
+    const photo = await upload(app, pending.token, 'avatar');
+    await expectOk(call(app, 'PUT', '/v1/creator/profile', pending.token, { avatarUploadId: photo.uploadId, displayName: 'Pending', bio: 'Not yet approved creator.', emirate: 'Dubai', city: 'Dubai', languages: ['English'], categorySlugs: ['food'] }));
     const me = await expectOk(call<{ creator: { id: string } }>(app, 'GET', '/v1/me', pending.token));
     const r = await call(app, 'POST', '/v1/offers', business.token, { creatorId: me.creator.id, terms: terms() });
     expect([403, 404, 409]).toContain(r.status);

@@ -18,10 +18,9 @@ import {
   UserRound,
   Wallet,
 } from 'lucide-react-native';
-import { useConfig } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
 import { Avatar, Card, ListRow, Section, StatusChip, Text, useConfirm, Row } from '@/components';
-import { openLink } from '@/features/LegalLinks';
+import { SocialLinks } from '@/features/SocialLinks';
 import { initialsOf } from '@/features/TabHeader';
 import { humanize } from '@/lib/format';
 import { colors, space, type Tone } from '@/theme';
@@ -37,12 +36,10 @@ export function AccountScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const confirm = useConfirm();
-  const config = useConfig();
   if (!user) return null;
   const name = user.business?.name ?? user.creator?.displayName ?? user.fullName;
   const avatar = user.business?.logoUrl ?? user.creator?.avatarUrl ?? null;
   const profileStatus = user.business?.status ?? user.creator?.status ?? null;
-  const legal = config.data?.legal;
 
   const onSignOut = async () => {
     const ok = await confirm({ title: 'Sign out?', body: 'You will need your email and password to sign back in.', confirmLabel: 'Sign out', destructive: true });
@@ -109,12 +106,15 @@ export function AccountScreen() {
 
       <Section title="Legal">
         <Card padded={false}>
-          <ListRow icon={FileText} label="Terms of service" onPress={legal ? () => openLink(legal.termsUrl) : undefined} />
-          <ListRow icon={Shield} label="Privacy policy" onPress={legal ? () => openLink(legal.privacyUrl) : undefined} />
-          <ListRow icon={FileText} label="Refund policy" onPress={legal ? () => openLink(legal.refundPolicyUrl) : undefined} />
+          <ListRow icon={FileText} label="Terms of service" onPress={() => router.push({ pathname: '/legal-document', params: { kind: 'terms' } } as never)} />
+          <ListRow icon={Shield} label="Privacy policy" onPress={() => router.push({ pathname: '/legal-document', params: { kind: 'privacy' } } as never)} />
+          <ListRow icon={FileText} label="Payment terms" onPress={() => router.push({ pathname: '/legal-document', params: { kind: 'payment_terms' } } as never)} />
         </Card>
       </Section>
 
+      <View style={{ alignItems: 'center' }}>
+        <SocialLinks />
+      </View>
       <Card padded={false}>
         <ListRow icon={LogOut} label="Sign out" destructive onPress={onSignOut} />
       </Card>

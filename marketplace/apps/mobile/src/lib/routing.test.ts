@@ -10,7 +10,7 @@ const base: MeUser = {
   status: 'active',
   emailVerified: true,
   phone: null,
-  phoneVerified: false,
+  phoneVerified: true,
   mfaEnabled: false,
   permissions: [],
   marketingConsent: false,
@@ -22,17 +22,19 @@ describe('homeRouteFor', () => {
   it('sends signed-out and unverified users to auth screens', () => {
     expect(homeRouteFor(null)).toBe('/welcome');
     expect(homeRouteFor({ ...base, emailVerified: false })).toBe('/verify');
+    expect(homeRouteFor({ ...base, phoneVerified: false })).toBe('/verify-phone');
   });
 
   it('walks businesses through onboarding', () => {
     expect(homeRouteFor(base)).toBe('/onboarding/business-details');
-    const business = { id: 'b', name: 'B', status: 'pending_review' as const, logoUrl: null, onboardingComplete: false };
+    const business = { id: 'b', name: 'B', status: 'pending_review' as const, logoUrl: null, onboardingComplete: false, legalStatus: 'pending' as const };
     expect(homeRouteFor({ ...base, business })).toBe('/onboarding/business-preferences');
     expect(homeRouteFor({ ...base, business: { ...business, onboardingComplete: true } })).toBe('/discover');
+    expect(homeRouteFor({ ...base, business: { ...business, onboardingComplete: true, legalStatus: 'not_submitted' } })).toBe('/legal');
   });
 
   it('keeps draft creators on the onboarding hub', () => {
-    const creator = { id: 'c', displayName: 'C', status: 'draft' as const, permitStatus: 'none' as never, avatarUrl: null, payoutStatus: 'not_started' as const };
+    const creator = { id: 'c', displayName: 'C', status: 'draft' as const, permitStatus: 'none' as never, avatarUrl: null, payoutStatus: 'not_started' as const, identityStatus: 'not_submitted' as const };
     const u = { ...base, role: 'creator' as const };
     expect(homeRouteFor(u)).toBe('/onboarding/creator-profile');
     expect(homeRouteFor({ ...u, creator })).toBe('/onboarding/creator');

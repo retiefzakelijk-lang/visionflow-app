@@ -13,7 +13,7 @@ type Err = { error: { code: string } };
 
 describe('authentication', () => {
   it('rejects weak passwords, mismatched confirmation and duplicate emails', async () => {
-    const base = { role: 'business', fullName: 'A B', phoneCountryCode: '+971', phoneNumber: '501234567', acceptTerms: true, marketingConsent: false };
+    const base = { role: 'business', fullName: 'A B', phoneCountryCode: '+971', phoneNumber: '501234567', acceptTerms: true, acceptRules: true, marketingConsent: false };
     expect((await call(app, 'POST', '/v1/auth/register', undefined, { ...base, email: 'weak@test.example', password: 'short', confirmPassword: 'short' })).status).toBe(400);
     expect((await call(app, 'POST', '/v1/auth/register', undefined, { ...base, email: 'mm@test.example', password: 'correct-horse-42', confirmPassword: 'correct-horse-43' })).status).toBe(400);
     const u = await register(app, 'business');

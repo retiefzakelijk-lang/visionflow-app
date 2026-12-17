@@ -4,6 +4,9 @@ import {
   forgotPasswordSchema,
   loginSchema,
   otpVerifySchema,
+  phoneSendSchema,
+  signupDocuments,
+  updatePhoneSchema,
   refreshSchema,
   registerSchema,
   resetPasswordSchema,
@@ -20,6 +23,7 @@ import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
+import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
 const OTP_TTL_MINUTES = 10;
@@ -46,7 +50,10 @@ export async function issueSession(ctx: AppContext, sql: Sql, userId: string, ro
   return { accessToken: token, refreshToken: refresh, accessTokenExpiresAt: expiresAt.toISOString(), user: await meDTO(ctx, userId, sql) };
 }
 
-async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string, purpose: 'verify_email' | 'reset_password') {
+type CodePurpose = 'verify_email' | 'verify_phone' | 'reset_password';
+
+/** Applies the resend cooldown and the daily limit, stores a hashed code and returns it. */
+async function issueCode(ctx: AppContext, sql: Sql, userId: string, purpose: CodePurpose): Promise<string> {
   const recent = await sql.maybe<{ created_at: Date }>(
     `SELECT created_at FROM verification_codes WHERE user_id=$1 AND purpose=$2 ORDER BY created_at DESC LIMIT 1`,
     [userId, purpose],
@@ -56,7 +63,7 @@ async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string
     throw new AppError(429, 'RESEND_COOLDOWN', `Please wait ${wait} seconds before requesting another code`, undefined, { retryAfterSeconds: wait });
   }
   const today = await sql.one<{ n: number }>(
-    `SELECT count(*)::int AS n FROM verification_codes WHERE user_id=$1 AND purpose=$2 AND created_at > now() - interval '24 hours'`,
+    `SELECT count(*)::int AS n FROM verification_codes WHERE user_id=$1 AND purpose=$2 AND created_at > now() - interval '1 day'`,
     [userId, purpose],
   );
   if (today.n >= CODES_PER_DAY) {
@@ -68,6 +75,11 @@ async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string
     `INSERT INTO verification_codes (user_id, purpose, code_hash, expires_at) VALUES ($1,$2,$3,$4)`,
     [userId, purpose, codeHash(ctx.cfg, `${userId}:${purpose}:${code}`), new Date(Date.now() + OTP_TTL_MINUTES * 60_000)],
   );
+  return code;
+}
+
+async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string, purpose: 'verify_email' | 'reset_password') {
+  const code = await issueCode(ctx, sql, userId, purpose);
   await ctx.email.send({
     to: email,
     template: purpose,
@@ -76,12 +88,24 @@ async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string
   });
 }
 
+/** Sends a code to the account's own mobile number by SMS or WhatsApp. */
+async function sendPhoneCode(ctx: AppContext, sql: Sql, userId: string, phone: string, channel: 'sms' | 'whatsapp') {
+  if (!ctx.phone.channels.includes(channel)) throw badRequest(`Codes by ${channel === 'sms' ? 'text message' : 'WhatsApp'} are not available right now. Try the other option.`);
+  const code = await issueCode(ctx, sql, userId, 'verify_phone');
+  await ctx.phone.send({
+    to: phone,
+    channel,
+    template: 'verify_phone',
+    body: `Your verification code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes. Never share this code.`,
+  });
+}
+
 /**
  * Checks a one-time code. A wrong code increments the attempt counter, which must survive the
  * request, so the failure is RETURNED (not thrown) and the caller throws after its transaction
  * commits. Returns null when the code was valid and consumed.
  */
-async function consumeCode(ctx: AppContext, sql: Sql, userId: string, purpose: 'verify_email' | 'reset_password', code: string): Promise<AppError | null> {
+async function consumeCode(ctx: AppContext, sql: Sql, userId: string, purpose: CodePurpose, code: string): Promise<AppError | null> {
   const row = await sql.maybe<{ id: string; code_hash: string; attempts: number; expires_at: Date }>(
     `SELECT * FROM verification_codes WHERE user_id=$1 AND purpose=$2 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
     [userId, purpose],
@@ -112,8 +136,9 @@ export async function authRoutes(app: FastifyInstance) {
       const user = await sql.one<{ id: string }>(
         `INSERT INTO users (email, password_hash, full_name, phone, role, marketing_consent, terms_accepted_at)
          VALUES ($1,$2,$3,$4,$5,$6,now()) RETURNING id`,
-        [input.email, await hashPassword(input.password), input.fullName, input.phoneNumber ? `${input.phoneCountryCode}${input.phoneNumber}` : null, input.role, input.marketingConsent],
+        [input.email, await hashPassword(input.password), input.fullName, `${input.phoneCountryCode}${input.phoneNumber}`, input.role, input.marketingConsent],
       );
+      await recordAcceptance(sql, user.id, signupDocuments(input.role), 'signup', { ip: req.ip });
       await audit(sql, { id: user.id, role: input.role, ip: req.ip }, 'user.registered', 'user', user.id);
       await track(sql, ctx.cfg.ANALYTICS_HASH_SECRET, 'signup_completed', user.id, { role: input.role });
       await sendCode(ctx, sql, user.id, input.email, 'verify_email');
@@ -222,14 +247,59 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/verify', strict, async (req) => {
     const user = requireUser(req);
     const input = parse(otpVerifySchema, req.body);
-    if (input.channel !== 'email') throw badRequest('Phone verification is not available yet');
+    const purpose: CodePurpose = input.channel === 'phone' ? 'verify_phone' : 'verify_email';
     const failure = await ctx.db.tx(async (sql) => {
-      const err = await consumeCode(ctx, sql, user.id, 'verify_email', input.code);
+      if (purpose === 'verify_phone') {
+        const u = await sql.one<{ phone: string | null }>(`SELECT phone FROM users WHERE id=$1`, [user.id]);
+        if (!u.phone) return badRequest('Add your mobile number first');
+      }
+      const err = await consumeCode(ctx, sql, user.id, purpose, input.code);
       if (err) return err;
-      await sql.exec(`UPDATE users SET email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1`, [user.id]);
+      if (purpose === 'verify_phone') {
+        const dup = await sql.maybe(
+          `SELECT 1 FROM users o, users me WHERE me.id=$1 AND o.id <> me.id AND o.phone_verified_at IS NOT NULL AND o.phone_verified_number = me.phone`,
+          [user.id],
+        );
+        if (dup) return new AppError(409, 'PHONE_IN_USE', 'This number is already verified on another account. Use a different number.');
+        await sql.exec(`UPDATE users SET phone_verified_at=now(), phone_verified_number=phone WHERE id=$1`, [user.id]);
+      } else {
+        await sql.exec(`UPDATE users SET email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1`, [user.id]);
+      }
       return null;
     });
     if (failure) throw failure;
+    return meDTO(ctx, user.id);
+  });
+
+  /** Sends a verification code to the signed-in user's mobile number, by SMS or WhatsApp. */
+  app.post('/auth/phone/send', strict, async (req) => {
+    const user = requireUser(req);
+    const { channel } = parse(phoneSendSchema, req.body ?? {});
+    const row = await ctx.db.sql.one<{ phone: string | null; phone_verified_at: Date | null; phone_verified_number: string | null }>(
+      `SELECT phone, phone_verified_at, phone_verified_number FROM users WHERE id=$1`,
+      [user.id],
+    );
+    if (!row.phone) throw badRequest('Add your mobile number first');
+    if (row.phone_verified_at && row.phone_verified_number === row.phone) return { sent: false, alreadyVerified: true };
+    await ctx.db.tx((sql) => sendPhoneCode(ctx, sql, user.id, row.phone!, channel));
+    return { sent: true, channel, cooldownSeconds: RESEND_COOLDOWN_SECONDS, phone: row.phone };
+  });
+
+  /** Changing the number clears its verification; the new number must be verified with a code. */
+  app.put('/me/phone', strict, async (req) => {
+    const user = requireUser(req);
+    const input = parse(updatePhoneSchema, req.body);
+    const phone = `${input.phoneCountryCode}${input.phoneNumber}`;
+    await ctx.db.tx(async (sql) => {
+      const taken = await sql.maybe(`SELECT 1 FROM users WHERE phone=$1 AND phone_verified_at IS NOT NULL AND phone_verified_number=$1 AND id <> $2`, [phone, user.id]);
+      if (taken) throw new AppError(409, 'PHONE_IN_USE', 'This number is already used by another account.', { phoneNumber: 'Already in use' });
+      await sql.exec(
+        `UPDATE users SET phone=$2, phone_verified_at=CASE WHEN phone_verified_number=$2 THEN phone_verified_at ELSE NULL END WHERE id=$1`,
+        [user.id, phone],
+      );
+      await sql.exec(`UPDATE verification_codes SET consumed_at=now() WHERE user_id=$1 AND purpose='verify_phone' AND consumed_at IS NULL`, [user.id]);
+      await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'user.phone_changed', 'user', user.id);
+    });
     return meDTO(ctx, user.id);
   });
 

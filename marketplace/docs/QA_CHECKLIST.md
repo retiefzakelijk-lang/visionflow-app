@@ -175,3 +175,15 @@ Manual, before each release to production:
 - [ ] A staff account cannot sign in without an authenticator code.
 - [ ] Everything in `docs/SECURITY.md` under "Before real customers" is done or has an owner and date.
 
+
+
+## Sign-up verification and terms
+
+- [ ] Sign-up is blocked without both checkboxes and without a mobile number.
+- [ ] Email code, then mobile code by text message and by WhatsApp, each with a wrong code and a resend.
+- [ ] A mobile number verified on one account is refused on another.
+- [ ] A business without a licence upload cannot send offers; without staff verification it cannot pay.
+- [ ] A creator cannot save a profile or submit without a photo.
+- [ ] Checkout cannot proceed without the Payment Terms tick, and an acceptance row is stored.
+- [ ] Legal documents show the draft notice until `reviewedByLawyer` is set.
+- [ ] Social icons appear only for links set in Admin settings.

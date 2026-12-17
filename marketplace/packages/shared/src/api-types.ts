@@ -54,7 +54,7 @@ export interface MeUser {
   mfaEnabled: boolean;
   permissions: string[];
   marketingConsent: boolean;
-  business: { id: string; name: string; status: BusinessStatus; logoUrl: string | null; onboardingComplete: boolean } | null;
+  business: { id: string; name: string; status: BusinessStatus; logoUrl: string | null; onboardingComplete: boolean; legalStatus: LegalStatus } | null;
   creator: {
     id: string;
     displayName: string;
@@ -62,6 +62,7 @@ export interface MeUser {
     permitStatus: PermitStatus;
     avatarUrl: string | null;
     payoutStatus: PayoutAccountStatus;
+    identityStatus: LegalStatus;
   } | null;
 }
 
@@ -604,7 +605,7 @@ export interface UploadDTO {
 }
 
 export interface PublicConfigDTO {
-  brand: { name: string; supportEmail: string; primaryColor: string; accentColor: string };
+  brand: { name: string; supportEmail: string; primaryColor: string; accentColor: string; social: SocialLinksDTO };
   paymentMode: 'sandbox' | 'live' | 'unavailable';
   feeMode: string;
   commissionBps: number;
@@ -829,3 +830,15 @@ export interface AssistantConversationDTO {
   aiAnswers: boolean;
   suggestions: string[];
 }
+
+/** Our own pages. A link is empty until the owner sets it; the apps show only the ones that are set. */
+export interface SocialLinksDTO { website: string; instagram: string; tiktok: string; whatsapp: string; x: string }
+
+export interface LegalDocumentsDTO {
+  version: string;
+  /** False until the owner confirms a UAE lawyer reviewed the texts. The apps show a draft notice. */
+  reviewedByLawyer: boolean;
+  documents: import('./legal-docs').LegalDocument[];
+}
+
+export interface PhoneVerifyStatusDTO { sent: boolean; channel: 'sms' | 'whatsapp'; cooldownSeconds: number; phone: string }

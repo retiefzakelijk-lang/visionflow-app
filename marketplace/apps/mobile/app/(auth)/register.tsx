@@ -15,8 +15,7 @@ import { colors, space } from '@/theme';
 
 type FormIn = z.input<typeof registerSchema>;
 type FormOut = z.output<typeof registerSchema>;
-const registerResolver = zodResolver(registerSchema);
-const FIELDS = ['fullName', 'email', 'password', 'confirmPassword', 'phoneCountryCode', 'phoneNumber', 'acceptTerms', 'marketingConsent'];
+const FIELDS = ['fullName', 'email', 'password', 'confirmPassword', 'phoneCountryCode', 'phoneNumber', 'acceptTerms', 'acceptRules', 'marketingConsent'];
 
 export default function Register() {
   const params = useLocalSearchParams<{ role?: string }>();
@@ -25,8 +24,7 @@ export default function Register() {
   const { acceptSession } = useAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const { control, handleSubmit, setError, formState } = useForm<FormIn, unknown, FormOut>({
-    // The phone number is optional: treat an empty box as "not provided" rather than invalid.
-    resolver: (values, ctx, opts) => registerResolver({ ...values, phoneNumber: values.phoneNumber?.trim() ? values.phoneNumber : null }, ctx, opts),
+    resolver: zodResolver(registerSchema),
     defaultValues: {
       role,
       fullName: '',
@@ -36,6 +34,7 @@ export default function Register() {
       phoneCountryCode: '+971',
       phoneNumber: '',
       acceptTerms: false as unknown as true,
+      acceptRules: false as unknown as true,
       marketingConsent: false,
     },
   });
@@ -45,7 +44,7 @@ export default function Register() {
     try {
       const session = await api.post<AuthSession>(
         '/v1/auth/register',
-        { ...values, role, phoneNumber: values.phoneNumber ? values.phoneNumber : null },
+        { ...values, role },
         { anonymous: true },
       );
       await acceptSession(session);
@@ -135,13 +134,12 @@ export default function Register() {
             render={({ field, fieldState }) => (
               <Field
                 label="Mobile number"
-                optional
                 value={field.value ?? ''}
                 onChangeText={(t) => field.onChange(t.replace(/\D/g, ''))}
                 error={fieldState.error?.message}
                 keyboardType="number-pad"
                 textContentType="telephoneNumber"
-                hint="Phone verification can follow later."
+                hint="We send a code by text message or WhatsApp to verify it."
               />
             )}
           />
@@ -151,10 +149,23 @@ export default function Register() {
         control={control}
         name="acceptTerms"
         render={({ field, fieldState }) => (
-          <Checkbox checked={!!field.value} onChange={field.onChange} label="I accept the Terms and Privacy Policy" error={fieldState.error?.message} />
+          <Checkbox checked={!!field.value} onChange={field.onChange} label="I have read and accept the Terms of Service and the Privacy Policy" error={fieldState.error?.message} />
         )}
       />
-      <LegalLinks />
+      <Controller
+        control={control}
+        name="acceptRules"
+        render={({ field, fieldState }) => (
+          <Checkbox
+            checked={!!field.value}
+            onChange={field.onChange}
+            label={role === 'creator' ? 'I have read and accept the Creator Rules' : 'I have read and accept the Business Rules'}
+            description="These set out what you must deliver, what is not allowed, and how disputes are handled."
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+      <LegalLinks kinds={role === 'creator' ? ['terms', 'privacy', 'creator_rules'] : ['terms', 'privacy', 'business_rules']} />
       <Controller
         control={control}
         name="marketingConsent"

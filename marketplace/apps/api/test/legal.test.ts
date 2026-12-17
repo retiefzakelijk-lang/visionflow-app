@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AuthSession, DealDetailDTO, LegalProfileDTO } from '@cm/shared';
 import { UaePassOAuth, type UaePassProfile, type UaePassProvider } from '../src/providers/uaepass';
 import {
-  MP4, agreedDeal, call, createAdmin, createBusiness, createCreator, expectOk, payDeal, register, setupApp, submitBusinessLegal, submitCreatorLegal, upload,
+  MP4, agreedDeal, call, createAdmin, createBusiness, createCreator, expectOk, payDeal, register, setupApp, terms, submitBusinessLegal, submitCreatorLegal, upload,
 } from './helpers';
 
 let app: FastifyInstance;
@@ -17,10 +17,22 @@ afterAll(async () => app?.close());
 type Err = { error: { code: string; message: string; fields?: Record<string, string> } };
 
 describe('business legal details', () => {
+  it('a business without a trade licence cannot send offers', async () => {
+    const business = await createBusiness(app, { legal: 'none' });
+    const creator = await createCreator(app, admin);
+    const res = await call<Err>(app, 'POST', '/v1/offers', business.token, { creatorId: creator.creatorId, terms: terms() });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('LICENCE_REQUIRED');
+  });
+
   it('a business cannot pay until staff verify its trade licence', async () => {
     const business = await createBusiness(app, { legal: 'none' });
     const creator = await createCreator(app, admin);
+    // The offer gate is covered separately; switch it off to reach the payment gate.
+    const setCompliance = (v: Record<string, unknown>) => app.ctx.db.sql.exec(`UPDATE platform_settings SET value = value || $1::jsonb WHERE key='compliance'`, [JSON.stringify(v)]);
+    await setCompliance({ requireLicenceBeforeOffers: false });
     const deal = await agreedDeal(app, business, creator);
+    await setCompliance({ requireLicenceBeforeOffers: true });
     const pay = () => call<Err>(app, 'POST', `/v1/deals/${deal.id}/checkout`, business.token, { expectedTotal: 120000, agreeToTerms: true, idempotencyKey: crypto.randomUUID() });
 
     let legal = await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', business.token));
