@@ -774,8 +774,23 @@ export interface MatchCreatorsDTO {
     creators: number;
   };
   matches: MatchedCreator[];
+  /**
+   * The best-fitting creators that can be booked together inside the total budget, using each
+   * one's suggested package. Null when no budget was given or nobody fits it.
+   */
+  plan: { picks: { creatorId: string; packageId: string; price: number }[]; total: number; budget: number; wanted: number } | null;
   /** How many active creators were considered. */
   considered: number;
+}
+
+export interface MatchRequestSummary {
+  id: string;
+  brief: string;
+  budget: number | null;
+  creators: number;
+  targetMarket: TargetMarket;
+  platform: Platform | null;
+  createdAt: string;
 }
 
 export interface RecommendedBusiness {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { CreatorCard, MatchCreatorsDTO, RecommendedBusiness } from '@cm/shared';
+import type { CreatorCard, MatchCreatorsDTO, MatchRequestSummary, RecommendedBusiness } from '@cm/shared';
 import type { BriefReader } from '../src/providers/brief-reader';
 import { call, createAdmin, createBusiness, createCreator, expectOk, register, setupApp } from './helpers';
 
@@ -68,6 +68,35 @@ describe('match assistant', () => {
     const tight = await expectOk(match({ brief: 'dessert launch', budget: 30000, targetMarket: 'locals' }));
     const local = tight.matches.find((m) => m.creator.id === localFoodie.creatorId)!;
     expect(local.cautions.join(' ')).toMatch(/over your budget/);
+  });
+
+  it('builds a booking plan that never goes over the total budget', async () => {
+    // Each test creator charges AED 600. AED 1,300 for 3 creators only stretches to 2.
+    const r = await expectOk(match({ brief: 'new dessert menu', budget: 130000, creators: 3 }));
+    expect(r.plan).not.toBeNull();
+    expect(r.plan!.picks).toHaveLength(2);
+    expect(r.plan!.total).toBe(120000);
+    expect(r.plan!.total).toBeLessThanOrEqual(r.plan!.budget);
+    expect(r.plan!.wanted).toBe(3);
+    // Picks follow the ranking and use each creator's suggested package.
+    expect(r.plan!.picks[0]!.creatorId).toBe(r.matches[0]!.creator.id);
+    expect(r.plan!.picks[0]!.packageId).toBe(r.matches[0]!.suggestedPackage!.id);
+
+    // No budget, no plan. A budget nobody fits, no plan.
+    expect((await expectOk(match({ brief: 'new dessert menu' }))).plan).toBeNull();
+    expect((await expectOk(match({ brief: 'new dessert menu', budget: 1000 }))).plan).toBeNull();
+  });
+
+  it('lists the business\'s recent briefs, without repeats, to itself only', async () => {
+    await expectOk(match({ brief: 'repeat this brief', budget: 50000 }));
+    await expectOk(match({ brief: 'repeat this brief', budget: 50000 }));
+    const mine = await expectOk(call<{ items: MatchRequestSummary[] }>(app, 'GET', '/v1/match/requests', business.token));
+    expect(mine.items.length).toBeLessThanOrEqual(5);
+    expect(mine.items[0]).toMatchObject({ brief: 'repeat this brief', budget: 50000, creators: 1, targetMarket: 'everyone' });
+    expect(mine.items.filter((i) => i.brief === 'repeat this brief')).toHaveLength(1);
+    const other = await createBusiness(app, { legal: 'none' });
+    expect((await expectOk(call<{ items: MatchRequestSummary[] }>(app, 'GET', '/v1/match/requests', other.token))).items).toEqual([]);
+    expect((await call(app, 'GET', '/v1/match/requests', expatFoodie.token)).status).toBe(403);
   });
 
   it('refuses creators, incomplete businesses and bad input', async () => {

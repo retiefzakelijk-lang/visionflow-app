@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { useMutation } from '@tanstack/react-query';
-import { AlertCircle, Check, Search } from 'lucide-react-native';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Check, History, Search } from 'lucide-react-native';
 import {
   PLATFORMS,
   PLATFORM_LABELS,
   TARGET_MARKETS,
   TARGET_MARKET_LABELS,
   formatAED,
+  minorToMajorString,
   parseMajorToMinor,
   type MatchCreatorsDTO,
   type MatchedCreator,
@@ -16,7 +17,8 @@ import {
   type TargetMarket,
 } from '@cm/shared';
 import { api } from '@/api';
-import { Avatar, Banner, Button, Card, EmptyState, ErrorState, Field, FieldLabel, OptionGroup, Row, SampleBadge, Screen, Text, VerifiedBadge } from '@/components';
+import { useRecentMatchRequests } from '@/api/queries';
+import { Avatar, Banner, Button, Card, EmptyState, ErrorState, Field, FieldLabel, ListRow, OptionGroup, Row, SampleBadge, Screen, StatusChip, Text, VerifiedBadge } from '@/components';
 import { placeLabel } from '@/features/creators/CreatorCard';
 import { formatCompactNumber, formatPercentBps } from '@/lib/format';
 import { colors, radius, space } from '@/theme';
@@ -37,7 +39,7 @@ function ScoreBar({ score }: { score: number }) {
   );
 }
 
-function MatchCard({ rank, m, onProfile, onOffer }: { rank: number; m: MatchedCreator; onProfile: () => void; onOffer: () => void }) {
+function MatchCard({ rank, m, inPlan, onProfile, onOffer }: { rank: number; m: MatchedCreator; inPlan: boolean; onProfile: () => void; onOffer: () => void }) {
   const c = m.creator;
   return (
     <Card testID="match-card">
@@ -56,6 +58,7 @@ function MatchCard({ rank, m, onProfile, onOffer }: { rank: number; m: MatchedCr
               </Text>
               {c.profileVerified ? <VerifiedBadge /> : null}
               {c.isDemo ? <SampleBadge /> : null}
+              {inPlan ? <StatusChip label="In your plan" tone="success" /> : null}
             </Row>
             <Text variant="small" muted numberOfLines={1}>
               {c.primaryCategory?.name ?? 'Creator'} · {placeLabel(c.city, c.emirate)}
@@ -116,10 +119,15 @@ export default function MatchAssistant() {
   const [platform, setPlatform] = useState<Platform | 'any'>('any');
   const [errors, setErrors] = useState<{ brief?: string; budget?: string }>({});
 
+  const qc = useQueryClient();
+  const recent = useRecentMatchRequests();
   const find = useMutation({
     mutationFn: (body: object) => api.post<MatchCreatorsDTO>('/v1/match/creators', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['match', 'requests'] }),
   });
   const r = find.data;
+  const planned = new Set(r?.plan?.picks.map((p) => p.creatorId));
+  const nameOf = (id: string) => r?.matches.find((m) => m.creator.id === id)?.creator.displayName ?? '';
 
   const submit = () => {
     const next: typeof errors = {};
@@ -168,6 +176,31 @@ export default function MatchAssistant() {
         </View>
         <Button label={r ? 'Search again' : 'Find my influencers'} icon={Search} onPress={submit} loading={find.isPending} testID="match-submit" />
 
+        {!r && !find.isPending && recent.data?.items.length ? (
+          <View style={{ gap: space.sm }} testID="recent-searches">
+            <Text variant="smallStrong">Recent searches</Text>
+            <Card padded={false}>
+              {recent.data.items.map((q) => (
+                <ListRow
+                  key={q.id}
+                  icon={History}
+                  label={q.brief}
+                  detail={[q.budget != null ? formatAED(q.budget, { compact: true }) : 'No budget', `${q.creators} influencer${q.creators === 1 ? '' : 's'}`, TARGET_MARKET_LABELS[q.targetMarket]].join(' · ')}
+                  onPress={() => {
+                    setBrief(q.brief);
+                    setBudget(q.budget != null ? minorToMajorString(q.budget) : '');
+                    setCount((COUNTS as readonly string[]).includes(String(q.creators)) ? (String(q.creators) as (typeof COUNTS)[number]) : '1');
+                    setMarket(q.targetMarket);
+                    setPlatform(q.platform ?? 'any');
+                    setErrors({});
+                    find.mutate({ brief: q.brief, budget: q.budget, creators: q.creators, targetMarket: q.targetMarket, platform: q.platform });
+                  }}
+                />
+              ))}
+            </Card>
+          </View>
+        ) : null}
+
         {find.isError ? <ErrorState error={find.error} onRetry={submit} title="We could not run the search" /> : null}
 
         {r && !find.isPending ? (
@@ -188,12 +221,39 @@ export default function MatchAssistant() {
                 . {r.considered} creators compared.
               </Text>
             </View>
+            {r.plan ? (
+              <Card tone="navy" testID="match-plan">
+                <View style={{ gap: space.sm }}>
+                  <Text variant="caption" color="#C9D3DD" style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                    Suggested plan
+                  </Text>
+                  <Text variant="heading" color={colors.textInverse}>
+                    {r.plan.picks.length} influencer{r.plan.picks.length === 1 ? '' : 's'} for {formatAED(r.plan.total, { compact: true })}
+                  </Text>
+                  {r.plan.picks.map((p) => (
+                    <Row key={p.creatorId} style={{ justifyContent: 'space-between' }} gap={space.md}>
+                      <Text variant="small" color={colors.textInverse} style={{ flex: 1 }} numberOfLines={1}>
+                        {nameOf(p.creatorId)}
+                      </Text>
+                      <Text variant="smallStrong" color={colors.textInverse}>
+                        {formatAED(p.price, { compact: true })}
+                      </Text>
+                    </Row>
+                  ))}
+                  <Text variant="small" color="#C9D3DD">
+                    {formatAED(r.plan.budget - r.plan.total, { compact: true })} of your {formatAED(r.plan.budget, { compact: true })} budget left.
+                    {r.plan.picks.length < r.plan.wanted ? ` The budget covers ${r.plan.picks.length} of the ${r.plan.wanted} you asked for.` : ''} Prices are each creator's listed package; you can still negotiate. Send each one an offer below.
+                  </Text>
+                </View>
+              </Card>
+            ) : null}
             {r.matches.length ? (
               r.matches.map((m, i) => (
                 <MatchCard
                   key={m.creator.id}
                   rank={i + 1}
                   m={m}
+                  inPlan={planned.has(m.creator.id)}
                   onProfile={() => router.push(`/creator/${m.creator.id}`)}
                   onOffer={() => router.push({ pathname: '/offer/new', params: { creatorId: m.creator.id, packageId: m.suggestedPackage?.id ?? '' } })}
                 />

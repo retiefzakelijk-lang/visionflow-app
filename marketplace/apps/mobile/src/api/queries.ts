@@ -19,6 +19,7 @@ import type {
   NotificationDTO,
   Page,
   PublicConfigDTO,
+  MatchRequestSummary,
   RecommendedBusiness,
   StatsDTO,
   SupportTicketDTO,
@@ -168,6 +169,10 @@ export function useLegal(enabled = true) {
 
 export function useRecommendedBusinesses(enabled = true) {
   return useQuery({ queryKey: ['match', 'businesses'] as const, queryFn: () => api.get<{ items: RecommendedBusiness[] }>('/v1/match/businesses'), enabled });
+}
+
+export function useRecentMatchRequests() {
+  return useQuery({ queryKey: ['match', 'requests'] as const, queryFn: () => api.get<{ items: MatchRequestSummary[] }>('/v1/match/requests') });
 }
 
 export function useInterestedCreators(enabled = true) {

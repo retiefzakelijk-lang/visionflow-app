@@ -148,4 +148,5 @@ Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the m
 - [ ] Creator profile form: "Who mostly follows you?" saves, and the business sees it on the profile as the creator's own description.
 - [ ] Business, Stats: one row per influencer who posted, best first. Tapping a row shows totals and each post with its source.
 - [ ] Creator, Wallet: the ready amount matches the deals marked "Ready to cash out"; "Cash out" opens the deal.
-
+- [ ] Find my match with budget 2000 and 3 influencers: a "Suggested plan" card lists who fits, the total is not above the budget, and those creators are marked "In your plan".
+- [ ] Open Find my match again: "Recent searches" lists the brief; tapping it runs it again.

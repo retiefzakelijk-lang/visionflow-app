@@ -28,6 +28,16 @@ Creators who are not on the requested platform lose 15 points. Creators not taki
 The target market is the business's choice on the form. If they leave it on "Everyone", words in
 the brief such as "locals", "Emirati", "expats" or "tourists" set it.
 
+## Booking plan and recent searches
+
+When the business gives a budget, the response includes a `plan`: the server walks down the
+ranking and takes each creator whose suggested package still fits what is left of the total
+budget, until the number wanted is reached. Creators scoring under 40 or not taking work are
+skipped. The plan total never exceeds the budget. It is a suggestion only: nothing is booked or
+charged until the business sends offers and pays in the normal way.
+
+`GET /v1/match/requests` returns the business's last five distinct briefs so one can be run again.
+
 ## The AI part
 
 Reading the brief works with word lists and needs no AI model. An admin can turn on

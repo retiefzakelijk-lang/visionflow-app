@@ -32,7 +32,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: icon(Compass), href: isBusiness ? undefined : null }} />
-      <Tabs.Screen name="opportunities" options={{ title: 'Opportunities', tabBarIcon: icon(Sparkles), href: isBusiness ? null : undefined }} />
+      <Tabs.Screen name="opportunities" options={{ title: 'For you', tabBarIcon: icon(Sparkles), href: isBusiness ? null : undefined }} />
       <Tabs.Screen name="deals" options={{ title: 'Deals', tabBarIcon: icon(Briefcase) }} />
       <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: icon(LineChart), href: isBusiness ? undefined : null }} />
       <Tabs.Screen name="earnings" options={{ title: 'Wallet', tabBarIcon: icon(Wallet), href: isBusiness ? null : undefined }} />

@@ -7,6 +7,7 @@ import {
   type MatchCreatorsDTO,
   type MatchNeed,
   type MatchRequestInput,
+  type MatchRequestSummary,
   type Platform,
   type RecommendedBusiness,
   type TargetMarket,
@@ -16,13 +17,15 @@ import type { AppContext, AuthUser } from '../context';
 import type { Sql } from '../db';
 import { track } from '../lib/analytics';
 import { conflict, notFound } from '../lib/errors';
-import { initials } from '../lib/format';
+import { initials, iso } from '../lib/format';
 import { notify } from './notifications';
 import { cardsForIds, listCategories } from './profiles';
 import { getSetting } from './settings';
 import { fileUrl } from './uploads';
 
 const TOP = 10;
+/** A creator needs at least this score to be put in a booking plan. */
+const PLAN_MIN_SCORE = 40;
 
 interface CandidateRow {
   id: string;
@@ -124,6 +127,22 @@ export async function matchCreators(ctx: AppContext, user: AuthUser, input: Matc
     return [{ creator, score: s.result.score, reasons: s.result.reasons, cautions: s.result.cautions, suggestedPackage: s.pick ? { id: s.pick.id, title: s.pick.title, platform: s.pick.platform, price: s.pick.price } : null }];
   });
 
+  // Booking plan: walk down the ranking and take each creator whose suggested package still fits
+  // what is left of the total budget, until the number wanted is reached.
+  let plan: MatchCreatorsDTO['plan'] = null;
+  if (input.budget) {
+    const picks: NonNullable<MatchCreatorsDTO['plan']>['picks'] = [];
+    let total = 0;
+    for (const m of matches) {
+      if (picks.length >= input.creators) break;
+      const pkg = m.suggestedPackage;
+      if (!pkg || !m.creator.availableForWork || m.score < PLAN_MIN_SCORE || total + pkg.price > input.budget) continue;
+      picks.push({ creatorId: m.creator.id, packageId: pkg.id, price: pkg.price });
+      total += pkg.price;
+    }
+    if (picks.length) plan = { picks, total, budget: input.budget, wanted: input.creators };
+  }
+
   const saved = await sql.one<{ id: string }>(
     `INSERT INTO match_requests (business_id, requested_by, brief, budget, creators_wanted, target_market, platform, emirate, parsed, method, results)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
@@ -143,6 +162,7 @@ export async function matchCreators(ctx: AppContext, user: AuthUser, input: Matc
       creators: input.creators,
     },
     matches,
+    plan,
     considered: rows.length,
   };
 }
@@ -223,4 +243,17 @@ export async function interestedCreators(ctx: AppContext, businessId: string): P
   )).map((r) => r.creator_id);
   const cards = await cardsForIds(ctx, sql, ids, businessId);
   return ids.flatMap((id) => cards.get(id) ?? []);
+}
+
+/** The business's most recent briefs, so they can run one again. */
+export async function recentMatchRequests(ctx: AppContext, businessId: string): Promise<MatchRequestSummary[]> {
+  const rows = await ctx.db.sql.many<{ id: string; brief: string; budget: number | null; creators_wanted: number; target_market: TargetMarket; platform: Platform | null; created_at: Date }>(
+    `SELECT DISTINCT ON (brief, budget, creators_wanted, target_market, platform) id, brief, budget, creators_wanted, target_market, platform, created_at
+       FROM match_requests WHERE business_id=$1 ORDER BY brief, budget, creators_wanted, target_market, platform, created_at DESC`,
+    [businessId],
+  );
+  return rows
+    .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+    .slice(0, 5)
+    .map((r) => ({ id: r.id, brief: r.brief, budget: r.budget == null ? null : Number(r.budget), creators: r.creators_wanted, targetMarket: r.target_market, platform: r.platform, createdAt: iso(r.created_at)! }));
 }
