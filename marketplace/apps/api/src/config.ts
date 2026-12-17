@@ -24,7 +24,11 @@ const schema = z.object({
   PAYMENT_PROVIDER: z.enum(['mock', 'none']).default('mock'),
   MOCK_PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
   APP_RETURN_URL: z.string().default('creatormarketplace://checkout/return'),
-  EMAIL_DRIVER: z.enum(['log']).default('log'),
+  EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
+  /** Server secret. Only ever set in the host's secret store, never in a file in the repository. */
+  RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
+  /** Sender address on a domain verified with the email provider, for example "Creator Marketplace <no-reply@example.com>". */
+  EMAIL_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
   PUSH_DRIVER: z.enum(['log', 'expo']).default('log'),
   ANALYTICS_HASH_SECRET: z.string().min(8).default('dev-analytics-secret'),
   RATE_LIMIT_MAX: z.coerce.number().default(300),
@@ -87,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       if (/change-me|dev-analytics-secret|example|password/i.test(value)) problems.push(`${name} is still a placeholder value`);
     }
     if (new Set(Object.values(secrets)).size !== Object.keys(secrets).length) problems.push('JWT_SECRET, STORAGE_SIGNING_SECRET, ANALYTICS_HASH_SECRET and DATA_ENCRYPTION_KEY must all be different');
+    if (cfg.EMAIL_DRIVER === 'log') problems.push('EMAIL_DRIVER must be "resend": the log driver sends no email, so nobody would receive a sign-up code');
     if (!env.DATABASE_URL) problems.push('DATABASE_URL must be set');
     else if (/\/\/cm:cm@/.test(cfg.DATABASE_URL)) problems.push('DATABASE_URL still uses the local development password');
     if (!cfg.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must use https');
@@ -101,6 +106,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (cfg.PAYMENT_PROVIDER === 'mock' && !cfg.MOCK_PAYMENT_WEBHOOK_SECRET) {
     throw new Error('MOCK_PAYMENT_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=mock');
+  }
+  if (cfg.EMAIL_DRIVER === 'resend' && (!cfg.RESEND_API_KEY || !cfg.EMAIL_FROM)) {
+    throw new Error('RESEND_API_KEY and EMAIL_FROM are required when EMAIL_DRIVER is "resend"');
   }
   if (cfg.UAEPASS_MODE !== 'off' && (!cfg.UAEPASS_CLIENT_ID || !cfg.UAEPASS_CLIENT_SECRET)) {
     throw new Error('UAEPASS_CLIENT_ID and UAEPASS_CLIENT_SECRET are required when UAEPASS_MODE is not "off"');

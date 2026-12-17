@@ -172,6 +172,9 @@ describe('production start-up checks', () => {
     ANALYTICS_HASH_SECRET: 'e'.repeat(31) + 'f'.repeat(33),
     DATA_ENCRYPTION_KEY: 'g'.repeat(31) + 'h'.repeat(33),
     PAYMENT_PROVIDER: 'none',
+    EMAIL_DRIVER: 'resend',
+    RESEND_API_KEY: 'test-key-not-real',
+    EMAIL_FROM: 'Creator Marketplace <no-reply@example.com>',
   };
   it('starts with real settings', () => {
     expect(loadConfig(good).NODE_ENV).toBe('production');

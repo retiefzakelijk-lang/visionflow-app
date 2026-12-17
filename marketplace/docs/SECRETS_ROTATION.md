@@ -26,6 +26,8 @@ Never into chat, email, a ticket, a screenshot, the repository, the phone app or
 | `ANALYTICS_HASH_SECRET` | Hashes identifiers in analytics | Hashes can be reversed by guessing | Analytics identifiers restart |
 | `DATABASE_URL` password | Database access | Full data access | Change in the database and the secret store, then restart |
 | `UAEPASS_CLIENT_SECRET` | UAE PASS sign-in | Someone can impersonate the app to UAE PASS | Ask the UAE PASS onboarding team to reissue |
+| `RESEND_API_KEY` | Sending sign-up codes and notification email | Someone can send email as our domain | Create a new key in Resend, update the secret store, restart, delete the old key |
+| `DIDIT_API_KEY` | ID and face checks (planned) | Someone can start checks on our account and read results | Create a new key in Didit, update the secret store, restart, delete the old key |
 | Payment provider keys and webhook secret | Payments | Forged payments or paid refunds | Roll in the provider dashboard, update the secret store, restart |
 | Messaging provider key (SMS, WhatsApp) | Sending codes | Abuse and cost | Roll in the dashboard, update, restart |
 | Email provider key | Sending email | Phishing from our domain | Roll in the dashboard, update, restart |

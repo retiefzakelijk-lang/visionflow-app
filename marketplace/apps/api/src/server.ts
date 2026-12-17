@@ -12,7 +12,7 @@ import { TokenService } from './auth/tokens';
 import { LocalDiskStorage } from './providers/storage/local';
 import { MockPaymentProvider } from './providers/payments/mock';
 import { UnavailablePaymentProvider } from './providers/payments/none';
-import { LogEmailProvider } from './providers/email';
+import { LogEmailProvider, ResendEmailProvider } from './providers/email';
 import { LogPhoneProvider } from './providers/phone';
 import { ExpoPushProvider, LogPushProvider } from './providers/push';
 import { UrlSigner } from './lib/signed-urls';
@@ -78,7 +78,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     tokens: new TokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_SECONDS),
     storage: new LocalDiskStorage(cfg.STORAGE_DIR),
     payments,
-    email: new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
+    email: cfg.EMAIL_DRIVER === 'resend' ? new ResendEmailProvider(db.sql, { apiKey: cfg.RESEND_API_KEY!, from: cfg.EMAIL_FROM!, env: cfg.NODE_ENV }) : new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
     phone: new LogPhoneProvider(db.sql, log.info, cfg.NODE_ENV),
     licenceCheck: new NoLicenceCheck(),
     identityCheck: new NoIdentityCheck(),
