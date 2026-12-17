@@ -17,6 +17,7 @@ function aliases(browser) {
       b.onResolve({ filter: /^@fastify\// }, () => to('shims/noop-plugin.ts'));
       b.onResolve({ filter: /^pg$/ }, () => to('shims/pg.ts'));
       b.onResolve({ filter: /providers\/storage\/local$/ }, () => to('runtime/memory-storage.ts'));
+      b.onResolve({ filter: /providers\/storage\/encrypted$/ }, () => to('runtime/no-encryption-storage.ts'));
       // Spell-check dictionary as bundled text; the optional AI advisor is never configured in the demo.
       const dict = path.resolve(here, '../../node_modules/dictionary-en');
       b.onResolve({ filter: /^dictionary-en$/ }, () => to('shims/dictionary-en.ts'));
