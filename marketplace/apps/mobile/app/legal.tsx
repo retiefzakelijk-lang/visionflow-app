@@ -9,28 +9,42 @@ import { ApiError, api, errorMessage } from '@/api';
 import { qk, useLegal } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
 import { Banner, Button, Card, ErrorState, Field, FieldLabel, LoadingState, OptionGroup, Row, Screen, StatusChip, Text, useToast } from '@/components';
+import { CaptureTips } from '@/features/legal/CaptureTips';
+import { DateField } from '@/features/legal/DateField';
 import { DocumentUploadField } from '@/features/legal/DocumentUploadField';
+import { validateIsoDate } from '@/lib/dates';
 import { formatDate } from '@/lib/format';
 import { colors, space, type Tone } from '@/theme';
 
 const STATUS: Record<LegalStatus, [string, Tone, string]> = {
   not_submitted: ['Not submitted', 'warning', 'Add your details below. It takes a few minutes.'],
-  pending: ['Being checked', 'info', 'Our team is checking your details. This usually takes one working day.'],
-  verified: ['Verified', 'success', 'Your details were checked by our team.'],
-  rejected: ['Changes needed', 'danger', 'Fix the points below and submit again.'],
+  pending: ['Being checked', 'info', 'We are checking your details. Most checks finish within minutes. If a person needs to look, it usually takes one working day.'],
+  verified: ['Verified', 'success', 'Your details are verified. You are all set.'],
+  rejected: ['Changes needed', 'danger', 'Something did not match. Fix the points below and submit again, or ask a person to review.'],
 };
-
-const DATE_HINT = 'Year, month, day. For example 2027-06-30.';
 
 type Values = Record<string, string>;
 type Uploads = Record<string, string | null>;
 
 function Requirements({ legal }: { legal: LegalProfileDTO }) {
+  const required = legal.requirements.filter((r) => r.required);
+  const done = required.filter((r) => r.done).length;
+  const pct = required.length ? Math.round((done / required.length) * 100) : 100;
   return (
     <Card>
-      <Text variant="bodyStrong" style={{ marginBottom: space.sm }}>
-        What we need
-      </Text>
+      <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
+        <Text variant="bodyStrong">Your checklist</Text>
+        <Text variant="small" muted>
+          {done} of {required.length} required
+        </Text>
+      </Row>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 0, max: 100, now: pct }}
+        style={{ height: 6, borderRadius: 3, backgroundColor: colors.navy50, marginBottom: space.md, overflow: 'hidden' }}
+      >
+        <View style={{ width: `${pct}%`, height: 6, backgroundColor: colors.success }} />
+      </View>
       <View style={{ gap: space.md }}>
         {legal.requirements.map((r) => {
           const Icon = r.done ? CheckCircle2 : Circle;
@@ -137,6 +151,28 @@ export default function LegalDetails() {
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  // While a check is running, look again every few seconds so an automatic decision shows up at once.
+  const pending = legal?.status === 'pending';
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(() => void q.refetch(), 6000);
+    return () => clearInterval(t);
+  }, [pending, q]);
+
+  const [asking, setAsking] = useState(false);
+  const askForReview = async () => {
+    setAsking(true);
+    try {
+      const next = await api.post<LegalProfileDTO>('/v1/legal/request-review', {});
+      qc.setQueryData(qk.legal, next);
+      toast('A person on our team will look at this.');
+    } catch (e) {
+      setFormError(errorMessage(e));
+    } finally {
+      setAsking(false);
+    }
+  };
+
   useEffect(() => {
     if (!legal || loaded) return;
     const b = legal.business;
@@ -177,6 +213,22 @@ export default function LegalDetails() {
               legalName: v.legalName ?? '', dateOfBirth: v.dateOfBirth ?? '', residency: v.residency, idType: v.idType, idUploadId: uploads.idUploadId ?? null,
               licenceNumber: text('licenceNumber'), licenceAuthority: text('licenceAuthority'), licenceExpiresOn: text('licenceExpiresOn'), licenceUploadId: uploads.licenceUploadId ?? null, trn: text('trn'),
             };
+      const early: Record<string, string> = {};
+      if (legal.role === 'business') {
+        const e = validateIsoDate(v.licenceExpiresOn ?? '', 'future');
+        if (!v.licenceExpiresOn) early.licenceExpiresOn = 'Enter the expiry date shown on the licence';
+        else if (e) early.licenceExpiresOn = e;
+        if (v.trn?.trim() && !/^\d{15}$/.test(v.trn.trim())) early.trn = 'A TRN has exactly 15 digits';
+      } else {
+        const e = validateIsoDate(v.dateOfBirth ?? '', { minAge: 18 });
+        if (!v.dateOfBirth) early.dateOfBirth = 'Enter your date of birth as shown on your ID';
+        else if (e) early.dateOfBirth = e;
+      }
+      if (Object.keys(early).length) {
+        setErrors(early);
+        setFormError('Check the highlighted fields.');
+        return;
+      }
       if (legal.role === 'business' && !uploads.licenceUploadId) {
         // The API needs a file id for each submission; the licence copy is the one document that is always required.
         setErrors({ licenceUploadId: onFile('trade_licence') ? 'Add the licence copy again to confirm these details' : 'Add a copy of the trade licence' });
@@ -192,8 +244,15 @@ export default function LegalDetails() {
       const next = await api.put<LegalProfileDTO>(legal.role === 'business' ? '/v1/business/legal' : '/v1/creator/legal', body);
       qc.setQueryData(qk.legal, next);
       setUploads({});
-      toast('Sent for checking. We will notify you when it is done.');
-      if (router.canGoBack()) router.back();
+      setLoaded(false);
+      if (next.status === 'verified') {
+        toast('Verified. You are all set.');
+        if (router.canGoBack()) router.back();
+      } else if (next.status === 'rejected') {
+        toast('We found points to fix. See the details below.');
+      } else {
+        toast('Sent. We are checking now and will notify you.');
+      }
     } catch (e) {
       if (e instanceof ApiError && Object.keys(e.fields).length) setErrors(e.fields);
       setFormError(errorMessage(e));
@@ -226,12 +285,24 @@ export default function LegalDetails() {
               {legal.submittedAt && legal.status === 'pending' ? ` Submitted ${formatDate(legal.submittedAt)}.` : ''}
             </Text>
           </Card>
-          {legal.reviewNote ? <Banner tone="danger" title="From our team" body={legal.reviewNote} /> : null}
+          {legal.reviewNote ? (
+            <Banner
+              tone={legal.status === 'rejected' ? 'danger' : 'info'}
+              title={legal.status === 'rejected' ? 'What to fix' : 'Note'}
+              body={legal.reviewNote
+                .split(/(?<=[.!?])\s+/)
+                .filter(Boolean)
+                .map((x) => `\u2022 ${x}`)
+                .join('\n')}
+            />
+          ) : null}
+          {legal.status === 'rejected' ? <Button label="Ask a person to review" variant="secondary" loading={asking} onPress={askForReview} testID="legal-ask-review" /> : null}
           {legal.blocks.map((b) => (
             <Banner key={b} tone="info" body={b} />
           ))}
           <Requirements legal={legal} />
           <UaePassCard legal={legal} onChanged={() => q.refetch()} />
+          <CaptureTips />
 
           {legal.role === 'business' ? (
             <View style={{ gap: space.md }}>
@@ -241,7 +312,7 @@ export default function LegalDetails() {
               <Field label="Legal name" hint="Exactly as written on the trade licence." value={v.legalName ?? ''} onChangeText={set('legalName')} error={errors.legalName} testID="legal-name" />
               <Field label="Trade licence number" value={v.tradeLicenceNumber ?? ''} onChangeText={set('tradeLicenceNumber')} error={errors.tradeLicenceNumber} autoCapitalize="characters" testID="legal-licence-number" />
               <Field label="Issued by" hint="For example Dubai Department of Economy and Tourism, or a free zone such as DMCC." value={v.licenceAuthority ?? ''} onChangeText={set('licenceAuthority')} error={errors.licenceAuthority} testID="legal-authority" />
-              <Field label="Licence expiry date" hint={DATE_HINT} placeholder="YYYY-MM-DD" value={v.licenceExpiresOn ?? ''} onChangeText={set('licenceExpiresOn')} error={errors.licenceExpiresOn} keyboardType="numbers-and-punctuation" testID="legal-expiry" />
+              <DateField label="Licence expiry date" rule="future" hint="As shown on the licence. Type the numbers, dashes are added for you." value={v.licenceExpiresOn ?? ''} onChangeText={set('licenceExpiresOn')} error={errors.licenceExpiresOn} testID="legal-expiry" />
               <DocumentUploadField label="Copy of the trade licence" onFile={onFile('trade_licence')} uploadedUploadId={uploads.licenceUploadId ?? null} onUploaded={setUpload('licenceUploadId')} error={errors.licenceUploadId} />
               <Text variant="heading" accessibilityRole="header" style={{ marginTop: space.sm }}>
                 Authorised signatory
@@ -261,7 +332,7 @@ export default function LegalDetails() {
                 Identity
               </Text>
               <Field label="Legal name" hint="As written on your ID. Payouts go to this person." value={v.legalName ?? ''} onChangeText={set('legalName')} error={errors.legalName} testID="legal-name" />
-              <Field label="Date of birth" hint={DATE_HINT} placeholder="YYYY-MM-DD" value={v.dateOfBirth ?? ''} onChangeText={set('dateOfBirth')} error={errors.dateOfBirth} keyboardType="numbers-and-punctuation" testID="legal-dob" />
+              <DateField label="Date of birth" rule={{ minAge: 18 }} hint="As shown on your ID. Type the numbers, dashes are added for you." value={v.dateOfBirth ?? ''} onChangeText={set('dateOfBirth')} error={errors.dateOfBirth} testID="legal-dob" />
               <View style={{ gap: space.xs }}>
                 <FieldLabel label="Do you live in the UAE?" error={errors.residency} />
                 <OptionGroup options={[{ value: 'resident', label: 'UAE resident' }, { value: 'visitor', label: 'Visitor' }]} value={v.residency} onChange={(x) => set('residency')(x as string)} />
@@ -292,21 +363,21 @@ export default function LegalDetails() {
                 <StatusChip label={legal.creator?.permitStatus === 'verified' ? 'Verified' : legal.creator?.permitStatus === 'pending' ? 'Being checked' : 'Not added'} tone={legal.creator?.permitStatus === 'verified' ? 'success' : legal.creator?.permitStatus === 'pending' ? 'info' : 'warning'} />
               </Row>
               <Field label="Permit number" optional hint="Leave empty if you do not have a permit yet." value={v.permitNumber ?? ''} onChangeText={set('permitNumber')} error={errors.permitNumber} autoCapitalize="characters" testID="legal-permit-number" />
-              <Field label="Permit expiry date" optional hint={DATE_HINT} placeholder="YYYY-MM-DD" value={v.permitExpiresOn ?? ''} onChangeText={set('permitExpiresOn')} error={errors.expiresOn} keyboardType="numbers-and-punctuation" />
+              <DateField label="Permit expiry date" optional rule="future" value={v.permitExpiresOn ?? ''} onChangeText={set('permitExpiresOn')} error={errors.expiresOn} />
               <DocumentUploadField label="Copy of the permit" optional purpose="permit_document" hint="Needed when you enter a permit number." uploadedUploadId={uploads.permitUploadId ?? null} onUploaded={setUpload('permitUploadId')} error={errors.documentUploadId} />
               <Text variant="heading" accessibilityRole="header" style={{ marginTop: space.sm }}>
                 Trade licence or freelance permit
               </Text>
               <Field label="Licence number" optional value={v.licenceNumber ?? ''} onChangeText={set('licenceNumber')} error={errors.licenceNumber} autoCapitalize="characters" />
               <Field label="Issued by" optional value={v.licenceAuthority ?? ''} onChangeText={set('licenceAuthority')} error={errors.licenceAuthority} />
-              <Field label="Expiry date" optional hint={DATE_HINT} placeholder="YYYY-MM-DD" value={v.licenceExpiresOn ?? ''} onChangeText={set('licenceExpiresOn')} error={errors.licenceExpiresOn} keyboardType="numbers-and-punctuation" />
+              <DateField label="Expiry date" optional rule="future" value={v.licenceExpiresOn ?? ''} onChangeText={set('licenceExpiresOn')} error={errors.licenceExpiresOn} />
               <DocumentUploadField label="Copy of the licence" optional onFile={onFile('freelance_licence')} uploadedUploadId={uploads.licenceUploadId ?? null} onUploaded={setUpload('licenceUploadId')} error={errors.licenceUploadId} />
               <Field label="Tax Registration Number (TRN)" optional hint="15 digits. Only if you are registered for VAT." value={v.trn ?? ''} onChangeText={set('trn')} error={errors.trn} keyboardType="number-pad" />
             </View>
           )}
           {formError ? <Banner tone="danger" body={formError} /> : null}
           <Text variant="small" muted>
-            Documents are private. Only you and our verification team can open them.
+            Your documents are private and sent over an encrypted connection. Only you and our verification team can open them, and every time one is opened it is logged.
           </Text>
         </View>
       )}
