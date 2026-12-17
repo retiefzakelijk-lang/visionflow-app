@@ -11,7 +11,7 @@ const icon =
 /**
  * Role-specific bottom navigation (spec §4.1).
  * Business: Discover, Deals, Stats, Help (account under the avatar).
- * Creator: Opportunities, Deals, Earnings, Help, Profile.
+ * Creator: Opportunities, Deals, Wallet, Help, Profile.
  */
 export default function TabsLayout() {
   const { user, status } = useAuth();
@@ -35,7 +35,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="opportunities" options={{ title: 'Opportunities', tabBarIcon: icon(Sparkles), href: isBusiness ? null : undefined }} />
       <Tabs.Screen name="deals" options={{ title: 'Deals', tabBarIcon: icon(Briefcase) }} />
       <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: icon(LineChart), href: isBusiness ? undefined : null }} />
-      <Tabs.Screen name="earnings" options={{ title: 'Earnings', tabBarIcon: icon(Wallet), href: isBusiness ? null : undefined }} />
+      <Tabs.Screen name="earnings" options={{ title: 'Wallet', tabBarIcon: icon(Wallet), href: isBusiness ? null : undefined }} />
       <Tabs.Screen name="help" options={{ title: 'Help', tabBarIcon: icon(LifeBuoy) }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon(UserRound), href: isBusiness ? null : undefined }} />
     </Tabs>

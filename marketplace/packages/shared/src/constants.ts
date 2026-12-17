@@ -186,6 +186,7 @@ export const NOTIFICATION_TYPES = [
   'support_reply',
   'profile_reviewed',
   'legal_reviewed',
+  'creator_interested',
   'application_received',
   'message_new',
 ] as const;

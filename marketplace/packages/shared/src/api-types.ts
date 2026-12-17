@@ -1,3 +1,4 @@
+import type { AudienceGroup, TargetMarket } from './matching';
 import type { AutomatedCheckReport } from './content-checks';
 import type { PostLinkCheck } from './post-links';
 /**
@@ -97,6 +98,8 @@ export interface CreatorCard {
   profileVerified: boolean;
   permitVerified: boolean;
   availableForWork: boolean;
+  /** Who the creator says mostly follows them. Creator-submitted, never verified. */
+  audienceGroups: AudienceGroup[];
   isDemo: boolean;
   saved: boolean;
 }
@@ -195,6 +198,7 @@ export interface BusinessProfileDTO {
     budgetMax: number | null;
     preferredPlatforms: Platform[];
     preferredEmirates: string[];
+    targetMarket: TargetMarket | null;
   } | null;
   isDemo: boolean;
 }
@@ -487,6 +491,44 @@ export interface EarningsDTO {
   }[];
 }
 
+export interface StatsPost {
+  dealId: string;
+  reference: string;
+  title: string;
+  platform: Platform | null;
+  postUrl: string | null;
+  views: number;
+  likes: number;
+  comments: number;
+  saves: number;
+  shares: number;
+  promoCodeUses: number;
+  linkClicks: number;
+  /** What the business paid (business view) or the creator received or will receive (creator view). */
+  amount: number;
+  source: MetricSource;
+  capturedAt: string;
+}
+
+export interface StatsPerformer {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  initials: string;
+  isDemo: boolean;
+  posts: number;
+  views: number;
+  likes: number;
+  comments: number;
+  saves: number;
+  /** (likes + comments + saves) / views, in basis points. Null when there are no views. */
+  engagementBps: number | null;
+  amount: number;
+  /** Amount per 1,000 views in fils. Null when there are no views. */
+  costPerThousandViews: number | null;
+  items: StatsPost[];
+}
+
 export interface StatsDTO {
   range: { from: string; to: string };
   totals: {
@@ -503,6 +545,8 @@ export interface StatsDTO {
   };
   viewsByDay: { date: string; views: number }[];
   byCounterpart: { id: string; name: string; views: number; deals: number }[];
+  /** One row per influencer (for a business) or per business (for a creator) with posted results. */
+  performers: StatsPerformer[];
   provenance: Record<MetricSource, number>;
   needsAttention: { dealId: string; reference: string; label: string }[];
   recentActivity: { dealId: string; reference: string; description: string; createdAt: string }[];
@@ -705,4 +749,48 @@ export interface LegalProfileDTO {
     trn: string | null;
     permitStatus: string;
   } | null;
+}
+
+// ---------- Match assistant ----------
+export interface MatchedCreator {
+  creator: CreatorCard;
+  /** 0 to 100: how well this creator fits the brief. Not a prediction of results. */
+  score: number;
+  reasons: string[];
+  cautions: string[];
+  suggestedPackage: { id: string; title: string; platform: Platform; price: number } | null;
+}
+
+export interface MatchCreatorsDTO {
+  requestId: string;
+  /** "rules": the brief was read with word lists. "ai_assisted": an AI model helped read the brief. Ranking always follows the published rules. */
+  method: 'rules' | 'ai_assisted';
+  understood: {
+    categories: Category[];
+    keywords: string[];
+    targetMarket: TargetMarket;
+    platform: Platform | null;
+    budgetPerCreator: number | null;
+    creators: number;
+  };
+  matches: MatchedCreator[];
+  /** How many active creators were considered. */
+  considered: number;
+}
+
+export interface RecommendedBusiness {
+  id: string;
+  businessName: string;
+  logoUrl: string | null;
+  initials: string;
+  category: Category | null;
+  emirate: string;
+  city: string;
+  description: string | null;
+  targetMarket: TargetMarket | null;
+  verified: boolean;
+  isDemo: boolean;
+  score: number;
+  reasons: string[];
+  interested: boolean;
 }

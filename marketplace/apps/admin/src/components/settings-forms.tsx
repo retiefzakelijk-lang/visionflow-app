@@ -426,6 +426,36 @@ export function ContentChecksForm({ current, aiConfigured }: { current: Settings
   );
 }
 
+export function MatchingForm({ current, aiConfigured }: { current: SettingsResponse['matching']; aiConfigured: boolean }) {
+  const { pending, error, flash, save } = useSave();
+  const [v, setV] = useState(current);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save('PUT', '/v1/admin/settings/matching', v, 'Match assistant settings saved');
+      }}
+      className="space-y-4"
+    >
+      <p className="text-[13px] text-muted">
+        The match assistant ranks creators with fixed rules: what they post, who follows them, price against the budget, and engagement. Those rules always decide the order.
+      </p>
+      <label className="flex items-start gap-2.5 text-[13px]">
+        <input type="checkbox" className="mt-0.5" checked={v.aiBriefReading} onChange={(e) => setV({ aiBriefReading: e.target.checked })} />
+        <span>
+          <span className="font-semibold">Let an AI model help read the business&apos;s brief</span>
+          <span className="block text-[12px] text-muted">
+            {aiConfigured
+              ? 'The model only picks categories and keywords from the brief text. It sees no creator data and never ranks, prices or decides anything. Businesses are told when it was used.'
+              : 'Not available: no AI provider key is set on the server. Briefs are read with word lists until one is added.'}
+          </span>
+        </span>
+      </label>
+      <SaveBar pending={pending} flash={flash} error={error} disabled={JSON.stringify(v) === JSON.stringify(current)} />
+    </form>
+  );
+}
+
 export function PayoutReleaseForm({ current }: { current: SettingsResponse['payoutRelease'] }) {
   const { pending, error, flash, save } = useSave();
   const [v, setV] = useState(current);

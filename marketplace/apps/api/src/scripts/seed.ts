@@ -74,7 +74,8 @@ class Client {
 }
 
 async function main() {
-  const cfg = { ...loadConfig(), LOG_LEVEL: 'warn' as const, RUN_JOBS: false };
+  // One process creates every sample account here, so the per-client request limits are lifted for the seed only.
+  const cfg = { ...loadConfig(), LOG_LEVEL: 'warn' as const, RUN_JOBS: false, RATE_LIMIT_MAX: 100_000, AUTH_RATE_LIMIT_MAX: 100_000, ROUTE_RATE_LIMIT_SCALE: 1000 };
   if (cfg.NODE_ENV === 'production') throw new Error('The demo seed never runs in production.');
   if (cfg.PAYMENT_PROVIDER !== 'mock') throw new Error('The demo seed needs PAYMENT_PROVIDER=mock (sandbox).');
   const demoPassword = process.env.SEED_DEMO_PASSWORD ?? 'demo-password-2026';
@@ -117,7 +118,7 @@ async function main() {
     businessName: 'Palm & Bean Café', businessType: 'cafe_restaurant', categorySlug: 'food', emirate: 'Dubai', city: 'Dubai', area: 'Jumeirah',
     description: 'Sample business for demonstration. Neighbourhood café serving specialty coffee and all-day breakfast.',
   });
-  await api.req('PUT', '/v1/business/preferences', biz.token, { marketingGoal: 'awareness', preferredCategories: ['food', 'lifestyle'], preferredPlatforms: ['instagram', 'tiktok'] });
+  await api.req('PUT', '/v1/business/preferences', biz.token, { marketingGoal: 'awareness', preferredCategories: ['food', 'lifestyle'], preferredPlatforms: ['instagram', 'tiktok'], budgetMax: 150000, targetMarket: 'expats' });
   // Sample legal details so the demo business can pay. Clearly sample values, checked by the demo admin.
   const inAYear = new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10);
   const me = await api.req<{ business: { id: string } }>('GET', '/v1/me', biz.token);
@@ -128,18 +129,35 @@ async function main() {
   await api.req('POST', `/v1/admin/businesses/${me.business.id}/review`, admin.accessToken, { decision: 'approve' });
 
   // ---- creators (sample numbers, creator-submitted, never shown as verified) ----
-  const creatorDefs = [
-    { local: 'layla', name: 'Layla K.', bio: 'Sample profile. Food and café culture across Dubai.', cats: ['food', 'lifestyle'], colour: '#C96F4A', followers: 48000, avgViews: 12400, likes: 2200, comments: 104, uae: 8200, price: 120000, mode: 'posted' as const, platform: 'instagram' as const, deliverable: 'reel' as const },
-    { local: 'omar', name: 'Omar S.', bio: 'Sample profile. Training, recovery and healthy eating.', cats: ['fitness'], colour: '#3E6B5A', followers: 31000, avgViews: 8100, likes: 1650, comments: 86, uae: 7600, price: 90000, mode: 'posted' as const, platform: 'instagram' as const, deliverable: 'reel' as const },
-    { local: 'nadia', name: 'Nadia R.', bio: 'Sample profile. Skincare routines and honest beauty reviews.', cats: ['beauty', 'lifestyle'], colour: '#8E5A7B', followers: 26000, avgViews: 6900, likes: 1000, comments: 66, uae: 7100, price: 75000, mode: 'posted' as const, platform: 'tiktok' as const, deliverable: 'tiktok_video' as const },
-    { local: 'sara', name: 'Sara M.', bio: 'Sample profile. UGC videos for brands: unboxings, how-tos and testimonials.', cats: ['ugc', 'lifestyle'], colour: '#4A6FA5', followers: 12000, avgViews: 3200, likes: 700, comments: 44, uae: 6800, price: 50000, mode: 'ugc_only' as const, platform: 'instagram' as const, deliverable: 'reel' as const },
+  type Def = {
+    local: string; name: string; bio: string; cats: string[]; colour: string; followers: number; avgViews: number; likes: number; comments: number; uae: number; price: number;
+    mode: 'posted' | 'ugc_only'; platform: 'instagram' | 'tiktok' | 'youtube'; deliverable: 'reel' | 'tiktok_video' | 'youtube_short';
+    audience: ('locals' | 'expats' | 'tourists')[]; languages: string[]; emirate?: 'Dubai' | 'Abu Dhabi' | 'Sharjah';
+    /** Extra sample profiles fill out search and matching; they skip identity and payout set-up. */
+    extra?: boolean;
+  };
+  const creatorDefs: Def[] = [
+    { local: 'layla', name: 'Layla K.', bio: 'Sample profile. Food and café culture across Dubai: brunch spots, desserts and new openings.', cats: ['food', 'lifestyle'], colour: '#C96F4A', followers: 48000, avgViews: 12400, likes: 2200, comments: 104, uae: 8200, price: 120000, mode: 'posted', platform: 'instagram', deliverable: 'reel', audience: ['expats'], languages: ['English', 'Arabic'] },
+    { local: 'omar', name: 'Omar S.', bio: 'Sample profile. Training, recovery and healthy eating.', cats: ['fitness'], colour: '#3E6B5A', followers: 31000, avgViews: 8100, likes: 1650, comments: 86, uae: 7600, price: 90000, mode: 'posted', platform: 'instagram', deliverable: 'reel', audience: ['expats'], languages: ['English', 'Arabic'] },
+    { local: 'nadia', name: 'Nadia R.', bio: 'Sample profile. Skincare routines and honest beauty reviews.', cats: ['beauty', 'lifestyle'], colour: '#8E5A7B', followers: 26000, avgViews: 6900, likes: 1000, comments: 66, uae: 7100, price: 75000, mode: 'posted', platform: 'tiktok', deliverable: 'tiktok_video', audience: ['expats', 'locals'], languages: ['English', 'Arabic'] },
+    { local: 'sara', name: 'Sara M.', bio: 'Sample profile. UGC videos for brands: unboxings, how-tos and testimonials.', cats: ['ugc', 'lifestyle'], colour: '#4A6FA5', followers: 12000, avgViews: 3200, likes: 700, comments: 44, uae: 6800, price: 50000, mode: 'ugc_only', platform: 'instagram', deliverable: 'reel', audience: ['expats'], languages: ['English'] },
+    { local: 'hessa', name: 'Hessa A.', bio: 'Sample profile. Emirati food creator: desserts, karak spots and family restaurants, in Arabic.', cats: ['food', 'lifestyle'], colour: '#B5533C', followers: 64000, avgViews: 21000, likes: 3900, comments: 210, uae: 9100, price: 140000, mode: 'posted', platform: 'tiktok', deliverable: 'tiktok_video', audience: ['locals'], languages: ['Arabic', 'English'], extra: true },
+    { local: 'khalid', name: 'Khalid M.', bio: 'Sample profile. Coffee, dessert and late-night food reviews for a Khaleeji audience.', cats: ['food', 'hospitality'], colour: '#7A4E2D', followers: 39000, avgViews: 15500, likes: 2400, comments: 150, uae: 8800, price: 70000, mode: 'posted', platform: 'instagram', deliverable: 'reel', audience: ['locals'], languages: ['Arabic'], emirate: 'Abu Dhabi', extra: true },
+    { local: 'priya', name: 'Priya N.', bio: 'Sample profile. Bakeries, dessert bars and budget eats for Dubai expats.', cats: ['food'], colour: '#D08C60', followers: 22000, avgViews: 9400, likes: 1500, comments: 120, uae: 7900, price: 45000, mode: 'posted', platform: 'instagram', deliverable: 'reel', audience: ['expats'], languages: ['English', 'Hindi'], extra: true },
+    { local: 'james', name: 'James T.', bio: 'Sample profile. Hotels, beach clubs and where to eat when you visit Dubai.', cats: ['hospitality', 'food'], colour: '#2F6F8F', followers: 85000, avgViews: 30000, likes: 3100, comments: 140, uae: 3200, price: 220000, mode: 'posted', platform: 'youtube', deliverable: 'youtube_short', audience: ['tourists', 'expats'], languages: ['English'], extra: true },
+    { local: 'aisha', name: 'Aisha B.', bio: 'Sample profile. Modest fashion, abayas and local boutiques.', cats: ['fashion', 'lifestyle'], colour: '#5C4B6B', followers: 52000, avgViews: 14000, likes: 2600, comments: 130, uae: 8600, price: 110000, mode: 'posted', platform: 'instagram', deliverable: 'reel', audience: ['locals'], languages: ['Arabic', 'English'], emirate: 'Sharjah', extra: true },
+    { local: 'maya', name: 'Maya L.', bio: 'Sample profile. Salons, skincare and wellness for women living in Dubai.', cats: ['beauty', 'fitness'], colour: '#A5677E', followers: 18000, avgViews: 5200, likes: 900, comments: 70, uae: 7400, price: 40000, mode: 'posted', platform: 'instagram', deliverable: 'reel', audience: ['expats'], languages: ['English', 'French'], extra: true },
+    { local: 'yousef', name: 'Yousef D.', bio: 'Sample profile. Phones, apps and gadgets explained simply.', cats: ['technology'], colour: '#34506B', followers: 44000, avgViews: 17000, likes: 2000, comments: 180, uae: 6100, price: 130000, mode: 'posted', platform: 'youtube', deliverable: 'youtube_short', audience: ['expats', 'locals'], languages: ['Arabic', 'English'], extra: true },
+    { local: 'rania', name: 'Rania F.', bio: 'Sample profile. Openings, pop-ups and weekend events around the UAE.', cats: ['events', 'lifestyle', 'food'], colour: '#96702F', followers: 29000, avgViews: 8800, likes: 1300, comments: 90, uae: 8300, price: 60000, mode: 'posted', platform: 'tiktok', deliverable: 'tiktok_video', audience: ['locals', 'expats'], languages: ['Arabic', 'English'], extra: true },
+    { local: 'tom', name: 'Tom W.', bio: 'Sample profile. Gym sessions, padel and healthy meal spots.', cats: ['fitness', 'food'], colour: '#4F7A4A', followers: 15000, avgViews: 4100, likes: 820, comments: 60, uae: 7000, price: 35000, mode: 'posted', platform: 'tiktok', deliverable: 'tiktok_video', audience: ['expats'], languages: ['English'], extra: true },
   ];
+
   const creators: Record<string, { token: string; creatorId: string; packageId: string; def: (typeof creatorDefs)[number] }> = {};
   for (const d of creatorDefs) {
     const u = await account('creator', d.local, d.name);
-    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: 'Dubai', city: 'Dubai', languages: ['English', 'Arabic'], categorySlugs: d.cats });
+    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: d.emirate ?? 'Dubai', city: d.emirate ?? 'Dubai', languages: d.languages, categorySlugs: d.cats, audienceGroups: d.audience });
     const avatar = await api.upload(u.token, 'avatar', solidPng(d.colour, 120, 120), 'image/png');
-    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: 'Dubai', city: 'Dubai', languages: ['English', 'Arabic'], categorySlugs: d.cats, avatarUploadId: avatar }).catch(() => undefined);
+    await api.req('PUT', '/v1/creator/profile', u.token, { displayName: d.name, bio: d.bio, emirate: d.emirate ?? 'Dubai', city: d.emirate ?? 'Dubai', languages: d.languages, categorySlugs: d.cats, audienceGroups: d.audience, avatarUploadId: avatar }).catch(() => undefined);
     await api.req('PUT', '/v1/creator/social-accounts', u.token, {
       platform: d.platform, handle: `@${d.local}.sample`, profileUrl: `https://${d.platform}.com/${d.local}.sample`, followers: d.followers, avgViews: d.avgViews, avgLikes: d.likes, avgComments: d.comments, uaeAudienceBps: d.uae,
     });
@@ -148,12 +166,16 @@ async function main() {
       await api.req('POST', '/v1/creator/portfolio', u.token, { uploadId: up, format: 'image', platform: d.platform, rightsConfirmed: true });
     }
     const profile = await api.req<{ id: string; packages: { id: string }[] }>('POST', '/v1/creator/packages', u.token, {
-      title: d.mode === 'ugc_only' ? 'One UGC video (no posting)' : `One ${d.platform === 'tiktok' ? 'TikTok video' : 'Instagram Reel'}`,
+      title: d.mode === 'ugc_only' ? 'One UGC video (no posting)' : `One ${d.platform === 'tiktok' ? 'TikTok video' : d.platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel'}`,
       platform: d.platform, deliverableType: d.deliverable, quantity: 1, maxDurationSeconds: 45, deliveryMode: d.mode, price: d.price, deliveryDays: 7, revisionsIncluded: 1,
       usageRights: 'Organic use on brand channels for 30 days',
     });
     await api.req('POST', '/v1/creator/submit', u.token);
     await api.req('POST', `/v1/admin/creators/${profile.id}/review`, admin.accessToken, { decision: 'approve' });
+    if (d.extra) {
+      creators[d.local] = { token: u.token, creatorId: profile.id, packageId: profile.packages[0]!.id, def: d };
+      continue;
+    }
     // Nadia is left waiting for an identity decision so the demo shows that state too.
     await api.req('PUT', '/v1/creator/legal', u.token, {
       legalName: `${d.name} (sample)`, dateOfBirth: '1995-05-20', residency: 'resident', idType: 'emirates_id',
@@ -182,7 +204,7 @@ async function main() {
     const f = await api.upload(c.token, 'content', MP4, 'video/mp4', d.id);
     return api.req<DealDetailDTO>('POST', `/v1/deals/${d.id}/submissions`, c.token, { uploadIds: [f], platform: c.def.platform, caption, durationSeconds: 32 });
   }
-  const { layla, omar, nadia, sara } = creators as Record<'layla' | 'omar' | 'nadia' | 'sara', (typeof creators)[string]>;
+  const { layla, omar, nadia, sara, priya, hessa } = creators as Record<'layla' | 'omar' | 'nadia' | 'sara' | 'priya' | 'hessa', (typeof creators)[string]>;
 
   // 1. Negotiating: Nadia countered.
   const n1 = await offer(nadia, { price: 65000 });
@@ -231,6 +253,38 @@ async function main() {
     await api.req('POST', `/v1/deals/${s2.id}/review`, biz.token, { decision: 'approve', submissionId: sd.submissions[0]!.id, checklist: {} });
     if (ready) await sql.exec(`UPDATE deals SET payout_available_at = now() - interval '2 hours' WHERE id=$1`, [s2.id]);
   }
+
+  // 9 & 10. Posted and approved (Priya, Hessa): sample results so the Stats screen compares influencers.
+  const posted: [(typeof creators)[string], { views: number; likes: number; comments: number; saves: number }][] = [
+    [priya, { views: 14200, likes: 1310, comments: 96, saves: 240 }],
+    [hessa, { views: 31800, likes: 2650, comments: 188, saves: 410 }],
+  ];
+  for (const [c, m] of posted) {
+    const pd = await accept(c, await offer(c));
+    await pay(pd);
+    let x = await submit(c, pd);
+    x = await api.req<DealDetailDTO>('POST', `/v1/deals/${pd.id}/review`, biz.token, { decision: 'approve', submissionId: x.submissions[0]!.id, checklist: {} });
+    const pe = await api.upload(c.token, 'post_evidence', solidPng(c.def.colour, 60, 120), 'image/png', pd.id);
+    x = await api.req<DealDetailDTO>('POST', `/v1/deals/${pd.id}/post-links`, c.token, { url: c.def.platform === 'tiktok' ? `https://www.tiktok.com/@${c.def.local}.sample/video/7300000000000000001` : `https://instagram.com/p/sample-${c.def.local}-post`, platform: c.def.platform, evidenceUploadIds: [pe] });
+    await api.req('POST', `/v1/deals/${pd.id}/post-links/review`, biz.token, { postLinkId: x.postLinks[0]!.id, decision: 'confirm' });
+    const me2 = await api.upload(c.token, 'metrics_evidence', solidPng(c.def.colour, 60, 120), 'image/png', pd.id);
+    await api.req('POST', `/v1/deals/${pd.id}/metrics`, c.token, { ...m, evidenceUploadIds: [me2] });
+  }
+
+  // ---- more sample businesses, so creators see "Recommended for you" ----
+  const bizDefs = [
+    { local: 'sukkar', owner: 'Noura A.', name: 'Sukkar Dessert House', type: 'cafe_restaurant', cat: 'food', area: 'Al Barsha', description: 'Sample business. Kunafa, saffron milk cake and Emirati sweets.', prefs: { marketingGoal: 'awareness', preferredCategories: ['food'], preferredPlatforms: ['tiktok', 'instagram'], budgetMax: 200000, targetMarket: 'locals' } },
+    { local: 'corelab', owner: 'Daniel P.', name: 'Core Lab Fitness', type: 'fitness', cat: 'fitness', area: 'Dubai Marina', description: 'Sample business. Small-group strength classes.', prefs: { marketingGoal: 'awareness', preferredCategories: ['fitness', 'lifestyle'], preferredPlatforms: ['instagram'], budgetMax: 100000, targetMarket: 'expats' } },
+    { local: 'glowroom', owner: 'Lina S.', name: 'The Glow Room', type: 'beauty_salon', cat: 'beauty', area: 'Jumeirah', description: 'Sample business. Facials and skincare studio.', prefs: { marketingGoal: 'awareness', preferredCategories: ['beauty', 'ugc'], preferredPlatforms: ['tiktok', 'instagram'], budgetMax: 90000, targetMarket: 'everyone' } },
+    { local: 'dunestay', owner: 'Faisal R.', name: 'Dune Stay Boutique Hotel', type: 'hospitality', cat: 'hospitality', area: 'Al Marmoom', description: 'Sample business. Desert boutique hotel with weekend brunch.', prefs: { marketingGoal: 'awareness', preferredCategories: ['hospitality', 'food', 'lifestyle'], preferredPlatforms: ['youtube', 'instagram'], budgetMax: 300000, targetMarket: 'tourists' } },
+  ];
+  for (const b of bizDefs) {
+    const u = await account('business', b.local, b.owner);
+    await api.req('PUT', '/v1/business/profile', u.token, { businessName: b.name, businessType: b.type, categorySlug: b.cat, emirate: 'Dubai', city: 'Dubai', area: b.area, description: b.description });
+    await api.req('PUT', '/v1/business/preferences', u.token, b.prefs);
+  }
+  // Rania told Palm & Bean she is interested, so the business sees that list too.
+  await api.req('POST', `/v1/match/businesses/${me.business.id}/interest`, creators.rania!.token);
 
   // ---- flag everything as demo data ----
   await sql.exec(`UPDATE users SET is_demo=true WHERE email LIKE $1`, [`%@${DEMO_DOMAIN}`]);

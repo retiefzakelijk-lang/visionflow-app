@@ -3,6 +3,7 @@
  * admin console reuse them for inline form validation.
  */
 import { z } from 'zod';
+import { AUDIENCE_GROUPS, TARGET_MARKETS } from './matching';
 import {
   DELIVERABLE_TYPES,
   DELIVERY_MODES,
@@ -112,6 +113,8 @@ export const businessPreferencesSchema = z.object({
   budgetMax: z.number().int().nonnegative().optional().nullable(),
   preferredPlatforms: z.array(z.enum(PLATFORMS)).default([]),
   preferredEmirates: z.array(z.enum(UAE_EMIRATES)).default([]),
+  /** Who the business usually wants to reach. */
+  targetMarket: z.enum(TARGET_MARKETS).optional().nullable(),
 });
 
 // ---------- Creator profile ----------
@@ -126,6 +129,8 @@ export const creatorProfileSchema = z.object({
   languages: z.array(z.string().max(30)).max(8).default(['English']),
   categorySlugs: z.array(z.string().max(60)).min(1, 'Choose at least one niche').max(5),
   availableForWork: z.boolean().default(true),
+  /** Who mostly follows this creator. Omit to leave unchanged. */
+  audienceGroups: z.array(z.enum(AUDIENCE_GROUPS)).max(3).optional(),
 });
 export type CreatorProfileInput = z.input<typeof creatorProfileSchema>;
 
@@ -539,3 +544,16 @@ export function ageOn(dateOfBirth: string, now: Date = new Date()): number {
   if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) age -= 1;
   return age;
 }
+
+// ---------- Match assistant ----------
+export const matchRequestSchema = z.object({
+  brief: trimmed(600).min(3, 'Tell us what you are promoting'),
+  /** Total budget in fils. The server divides it by `creators` to judge each creator's price. */
+  budget: z.number().int().positive().max(100_000_000).optional().nullable(),
+  /** How many creators the business wants to book with that budget. */
+  creators: z.number().int().min(1).max(10).default(1),
+  targetMarket: z.enum(TARGET_MARKETS).optional().nullable(),
+  platform: z.enum(PLATFORMS).optional().nullable(),
+  emirate: z.enum(UAE_EMIRATES).optional().nullable(),
+});
+export type MatchRequestInput = z.input<typeof matchRequestSchema>;

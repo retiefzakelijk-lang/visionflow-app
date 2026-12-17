@@ -135,3 +135,17 @@ Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the m
 - Opening a document in Admin writes `verification_document.viewed` to the audit log.
 - With `UAEPASS_MODE=off`, no UAE PASS button shows and the verification screen says it is not
   available yet.
+
+## 8. Manual: match assistant, recommendations, results and wallet
+
+- [ ] Business, Discover, "Find my match": brief "We are launching a new pistachio dessert", budget 1500, Locals. Food creators with local followers come first, each with reasons and a suggested package.
+- [ ] Change the target market to Expats and search again: the order changes and the reasons mention expats.
+- [ ] Set the budget to 300: creators over budget show a caution and move down.
+- [ ] An empty brief shows an inline error and sends nothing.
+- [ ] The note under the results says the ranking follows fixed rules, and mentions AI only when an admin has turned AI brief reading on.
+- [ ] Creator, Opportunities: "Recommended for you" lists businesses with reasons. "I am interested" changes to "They know you are interested" and the business gets one notification.
+- [ ] Business, Discover: "Interested in working with you" lists that creator.
+- [ ] Creator profile form: "Who mostly follows you?" saves, and the business sees it on the profile as the creator's own description.
+- [ ] Business, Stats: one row per influencer who posted, best first. Tapping a row shows totals and each post with its source.
+- [ ] Creator, Wallet: the ready amount matches the deals marked "Ready to cash out"; "Cash out" opens the deal.
+

@@ -3,7 +3,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { DealDetailDTO } from '@cm/shared';
+import type { DealDetailDTO, StatsDTO } from '@cm/shared';
 import { MP4, agreedDeal, call, setupApp, createAdmin, createBusiness, createCreator, expectOk, getDeal, payDeal, terms, upload } from './helpers';
 
 let app: FastifyInstance;
@@ -81,6 +81,11 @@ describe('complete marketplace flow (posted deliverable)', () => {
     const mev = await upload(app, creator.token, 'metrics_evidence', { dealId: deal.id });
     deal = await expectOk(call<DealDetailDTO>(app, 'POST', `/v1/deals/${deal.id}/metrics`, creator.token, { views: 12480, likes: 1036, comments: 87, saves: 214, promoCodeUses: 18, linkClicks: 342, evidenceUploadIds: [mev.uploadId] }));
     expect(deal.metrics[0]!.source).toBe('creator_submitted');
+    // The business's results screen lists this influencer with the post's numbers and what it cost.
+    const stats = await expectOk(call<StatsDTO>(app, 'GET', '/v1/stats', business.token));
+    expect(stats.performers).toHaveLength(1);
+    expect(stats.performers[0]).toMatchObject({ id: creator.creatorId, posts: 1, views: 12480, likes: 1036, amount: 120000, engagementBps: Math.round(((1036 + 87 + 214) * 10000) / 12480), costPerThousandViews: Math.round((120000 * 1000) / 12480) });
+    expect(stats.performers[0]!.items[0]).toMatchObject({ reference: deal.reference, postUrl: 'https://instagram.com/p/abc123', source: 'creator_submitted', linkClicks: 342 });
 
     // 13 & 14: admin reviews and initiates payout (sandbox); provider confirms via webhook
     const adminView = await expectOk(call<{ deal: DealDetailDTO }>(app, 'GET', `/v1/admin/deals/${deal.id}`, admin.token));

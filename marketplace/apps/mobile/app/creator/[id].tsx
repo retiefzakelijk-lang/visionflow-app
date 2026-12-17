@@ -3,7 +3,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag, Heart, MapPin, ShieldCheck, Star } from 'lucide-react-native';
-import type { CreatorProfileDTO } from '@cm/shared';
+import { AUDIENCE_GROUP_LABELS, type CreatorProfileDTO } from '@cm/shared';
 import { api, errorMessage } from '@/api';
 import { qk, useCreator } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
@@ -135,6 +135,11 @@ export default function CreatorProfile() {
               {c.languages.length ? (
                 <Text variant="small" muted>
                   Speaks {c.languages.join(', ')}
+                </Text>
+              ) : null}
+              {c.audienceGroups.length ? (
+                <Text variant="small" muted>
+                  Followers mostly {c.audienceGroups.map((g) => AUDIENCE_GROUP_LABELS[g].toLowerCase()).join(' and ')} (as described by the creator)
                 </Text>
               ) : null}
               {c.rating.count > 0 ? (

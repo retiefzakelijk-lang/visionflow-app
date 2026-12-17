@@ -94,6 +94,19 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
 - `notifications`, `notification_preferences`, `push_tokens`.
 - `product_events`: analytics, with the user id stored only as a keyed hash.
 
+**Matching (migration `0008_matching_and_audience`):**
+
+- `creator_profiles.audience_groups` (`locals`, `expats`, `tourists`): who the creator says mostly
+  follows them. Creator-submitted and shown as such.
+- `business_profiles.target_market` (`locals`, `expats`, `tourists`, `everyone`): who the business
+  usually wants to reach.
+- `match_requests`: each brief given to the match assistant, how it was read (`parsed`, `method` =
+  `rules` or `ai_assisted`) and the creators recommended with their scores.
+- `creator_interests`: a creator telling a recommended business they are interested (one row per
+  pair; the business is notified once).
+- `platform_settings.matching` = `{"aiBriefReading": false}` and the `creator_interested`
+  notification template.
+
 ## Integrity guarantees enforced in the database
 
 | Guarantee | Mechanism |

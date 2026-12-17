@@ -72,10 +72,10 @@ export async function profileRoutes(app: FastifyInstance) {
     if (!user.businessId) throw conflict('PROFILE_REQUIRED', 'Complete your business details first');
     await ctx.db.tx(async (sql) => {
       const first = await sql.one<{ onboarding_completed_at: Date | null }>(
-        `UPDATE business_profiles SET marketing_goal=$2, preferred_categories=$3, budget_min=$4, budget_max=$5, preferred_platforms=$6, preferred_emirates=$7,
+        `UPDATE business_profiles SET marketing_goal=$2, preferred_categories=$3, budget_min=$4, budget_max=$5, preferred_platforms=$6, preferred_emirates=$7, target_market=COALESCE($8, target_market),
            onboarding_completed_at=COALESCE(onboarding_completed_at, now())
          WHERE id=$1 RETURNING onboarding_completed_at`,
-        [user.businessId, input.marketingGoal, input.preferredCategories, input.budgetMin ?? null, input.budgetMax ?? null, input.preferredPlatforms, input.preferredEmirates],
+        [user.businessId, input.marketingGoal, input.preferredCategories, input.budgetMin ?? null, input.budgetMax ?? null, input.preferredPlatforms, input.preferredEmirates, input.targetMarket ?? null],
       );
       if (first.onboarding_completed_at) {
         await enrolIfEligible(sql, 'business', user.businessId!);
@@ -110,14 +110,14 @@ export async function profileRoutes(app: FastifyInstance) {
       let creatorId = user.creatorId;
       if (creatorId) {
         await sql.exec(
-          `UPDATE creator_profiles SET display_name=$2, legal_name=$3, bio=$4, avatar_upload_id=COALESCE($5, avatar_upload_id), country_code=$6, emirate=$7, city=$8, languages=$9, available_for_work=$10 WHERE id=$1`,
-          [creatorId, input.displayName, input.legalName ?? null, input.bio ?? null, input.avatarUploadId ?? null, input.countryCode, input.emirate, input.city, input.languages, input.availableForWork],
+          `UPDATE creator_profiles SET display_name=$2, legal_name=$3, bio=$4, avatar_upload_id=COALESCE($5, avatar_upload_id), country_code=$6, emirate=$7, city=$8, languages=$9, available_for_work=$10, audience_groups=COALESCE($11, audience_groups) WHERE id=$1`,
+          [creatorId, input.displayName, input.legalName ?? null, input.bio ?? null, input.avatarUploadId ?? null, input.countryCode, input.emirate, input.city, input.languages, input.availableForWork, input.audienceGroups ?? null],
         );
       } else {
         const c = await sql.one<{ id: string }>(
-          `INSERT INTO creator_profiles (user_id, display_name, legal_name, bio, avatar_upload_id, country_code, emirate, city, languages, available_for_work)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-          [user.id, input.displayName, input.legalName ?? null, input.bio ?? null, input.avatarUploadId ?? null, input.countryCode, input.emirate, input.city, input.languages, input.availableForWork],
+          `INSERT INTO creator_profiles (user_id, display_name, legal_name, bio, avatar_upload_id, country_code, emirate, city, languages, available_for_work, audience_groups)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+          [user.id, input.displayName, input.legalName ?? null, input.bio ?? null, input.avatarUploadId ?? null, input.countryCode, input.emirate, input.city, input.languages, input.availableForWork, input.audienceGroups ?? []],
         );
         creatorId = c.id;
       }

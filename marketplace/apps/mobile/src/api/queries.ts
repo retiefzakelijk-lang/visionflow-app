@@ -19,6 +19,7 @@ import type {
   NotificationDTO,
   Page,
   PublicConfigDTO,
+  RecommendedBusiness,
   StatsDTO,
   SupportTicketDTO,
   ActivityEventDTO,
@@ -163,6 +164,14 @@ export function useTicket(id: string) {
 
 export function useLegal(enabled = true) {
   return useQuery({ queryKey: qk.legal, queryFn: () => api.get<LegalProfileDTO>('/v1/legal'), enabled });
+}
+
+export function useRecommendedBusinesses(enabled = true) {
+  return useQuery({ queryKey: ['match', 'businesses'] as const, queryFn: () => api.get<{ items: RecommendedBusiness[] }>('/v1/match/businesses'), enabled });
+}
+
+export function useInterestedCreators(enabled = true) {
+  return useQuery({ queryKey: ['match', 'interested'] as const, queryFn: () => api.get<{ items: CreatorCard[] }>('/v1/match/interested'), enabled });
 }
 
 export function useEarnings() {

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { UAE_EMIRATES, creatorProfileSchema, type MeUser } from '@cm/shared';
+import { UAE_EMIRATES, creatorProfileSchema, type MeUser, AUDIENCE_GROUPS, AUDIENCE_GROUP_LABELS, type AudienceGroup } from '@cm/shared';
 import { api } from '@/api';
 import { qk, useConfig, useMyCreatorProfile } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
@@ -24,9 +24,10 @@ interface Values {
   languages: string[];
   categorySlugs: string[];
   availableForWork: boolean;
+  audienceGroups: AudienceGroup[];
 }
 
-const prepare = (v: Values) => ({ ...emptyToNull(v as unknown as Record<string, unknown>), countryCode: 'AE', languages: v.languages, categorySlugs: v.categorySlugs });
+const prepare = (v: Values) => ({ ...emptyToNull(v as unknown as Record<string, unknown>), countryCode: 'AE', languages: v.languages, categorySlugs: v.categorySlugs, audienceGroups: v.audienceGroups });
 
 export default function CreatorProfileForm() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
@@ -38,7 +39,7 @@ export default function CreatorProfileForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const { control, handleSubmit, setError, reset, watch, setValue, formState } = useForm<Values>({
     resolver: preparedResolver(creatorProfileSchema, prepare),
-    defaultValues: { displayName: user?.fullName ?? '', legalName: '', bio: '', avatarUploadId: '', emirate: 'Dubai', city: 'Dubai', languages: ['English'], categorySlugs: [], availableForWork: true },
+    defaultValues: { displayName: user?.fullName ?? '', legalName: '', bio: '', avatarUploadId: '', emirate: 'Dubai', city: 'Dubai', languages: ['English'], categorySlugs: [], availableForWork: true, audienceGroups: [] },
   });
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function CreatorProfileForm() {
     if (!p) return;
     reset({
       displayName: p.displayName, legalName: p.legalName ?? '', bio: p.bio ?? '', avatarUploadId: '', emirate: p.emirate, city: p.city,
-      languages: p.languages, categorySlugs: p.categories.map((c) => c.slug), availableForWork: p.availableForWork,
+      languages: p.languages, categorySlugs: p.categories.map((c) => c.slug), availableForWork: p.availableForWork, audienceGroups: p.audienceGroups,
     });
   }, [existing.data, reset]);
 
@@ -127,6 +128,19 @@ export default function CreatorProfileForm() {
             <View style={{ gap: space.sm }}>
               <FieldLabel label="Languages you create in" />
               <OptionGroup multiple options={LANGUAGES.map((l) => ({ value: l, label: l }))} value={field.value} onChange={(v) => field.onChange(v)} />
+            </View>
+          )}
+        />
+        <Controller
+          control={control}
+          name="audienceGroups"
+          render={({ field }) => (
+            <View style={{ gap: space.sm }}>
+              <FieldLabel label="Who mostly follows you?" optional />
+              <OptionGroup multiple options={AUDIENCE_GROUPS.map((g) => ({ value: g, label: AUDIENCE_GROUP_LABELS[g] }))} value={field.value} onChange={(v) => field.onChange(v)} />
+              <Text variant="caption" muted>
+                Businesses choose who they want to reach, and we recommend creators whose followers match. Shown on your profile as your own description.
+              </Text>
             </View>
           )}
         />

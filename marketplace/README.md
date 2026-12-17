@@ -62,6 +62,7 @@ cover the complete demo flow plus every scenario in spec §27. See
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, principles, auth, uploads, testing |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema, conventions, integrity guarantees |
 | [docs/PAYMENTS_AND_COMPLIANCE.md](docs/PAYMENTS_AND_COMPLIANCE.md) | Money flow, fees and rounding, ledger, payouts, compliance boundaries, go-live list |
+| [docs/MATCHING.md](docs/MATCHING.md) | Match assistant, recommendations, results dashboard: how ranking works and what the AI may do |
 | [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) | Automated coverage map and manual release checks |
 | [CLAUDE.md](CLAUDE.md) | Rules and conventions for contributors and coding agents |
 

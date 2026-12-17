@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { EarningsDTO, MetricSource, StatsDTO } from '@cm/shared';
-import { nextStepLabel, type DealStatus } from '@cm/shared';
+import type { EarningsDTO, MetricSource, Platform, StatsDTO, StatsPerformer } from '@cm/shared';
+import { DELIVERABLE_LABELS, PLATFORM_LABELS, nextStepLabel, type DealStatus, type DeliverableType } from '@cm/shared';
+import { initials } from '../lib/format';
+import { fileUrl } from '../services/uploads';
 import { iso, maskReference } from '../lib/format';
 import { quoteFor } from '../services/deals';
 import { payoutAccountStatus } from '../services/payments';
@@ -23,7 +25,7 @@ export async function statsRoutes(app: FastifyInstance) {
     const empty: StatsDTO = {
       range: { from: from.toISOString(), to: to.toISOString() },
       totals: { completedDeals: 0, activeDeals: 0, waitingForReview: 0, views: 0, likes: 0, comments: 0, saves: 0, promoCodeUses: 0, linkClicks: 0, spendOrEarnings: 0 },
-      viewsByDay: [], byCounterpart: [], provenance: { platform_api: 0, creator_submitted: 0, admin_verified: 0 }, needsAttention: [], recentActivity: [],
+      viewsByDay: [], byCounterpart: [], performers: [], provenance: { platform_api: 0, creator_submitted: 0, admin_verified: 0 }, needsAttention: [], recentActivity: [],
     };
     if (!owner) return empty;
 
@@ -35,8 +37,12 @@ export async function statsRoutes(app: FastifyInstance) {
       [owner],
     );
     // Latest snapshot per deal within the range.
-    const latest = await sql.many<{ deal_id: string; views: number | null; likes: number | null; comments: number | null; saves: number | null; promo_code_uses: number | null; link_clicks: number | null; source: MetricSource; cp_id: string; cp_name: string }>(
-      `SELECT DISTINCT ON (m.deal_id) m.*, ${isBiz ? 'c.id' : 'b.id'} AS cp_id, ${isBiz ? 'c.display_name' : 'b.business_name'} AS cp_name
+    const latest = await sql.many<{ deal_id: string; views: number | null; likes: number | null; comments: number | null; saves: number | null; promo_code_uses: number | null; link_clicks: number | null; shares: number | null; source: MetricSource; captured_at: Date; cp_id: string; cp_name: string; cp_upload: string | null; cp_demo: boolean; reference: string; agreed_terms: { platform?: Platform; deliverableType?: DeliverableType; quantity?: number } | null; post_url: string | null; amount: number }>(
+      `SELECT DISTINCT ON (m.deal_id) m.*, ${isBiz ? 'c.id' : 'b.id'} AS cp_id, ${isBiz ? 'c.display_name' : 'b.business_name'} AS cp_name,
+              ${isBiz ? 'c.avatar_upload_id' : 'b.logo_upload_id'} AS cp_upload, ${isBiz ? 'c.is_demo' : 'b.is_demo'} AS cp_demo, d.reference, d.agreed_terms,
+              (SELECT l.url FROM deal_post_links l WHERE l.deal_id=d.id ORDER BY l.created_at DESC LIMIT 1) AS post_url,
+              COALESCE((SELECT ${isBiz ? 'p.amount' : 'fc.creator_payout'} FROM payments p LEFT JOIN fee_calculations fc ON fc.id=p.fee_calculation_id
+                         WHERE p.deal_id=d.id AND p.status IN ('succeeded','partially_refunded') LIMIT 1), 0)::bigint AS amount
          FROM deal_metrics_snapshots m JOIN deals d ON d.id=m.deal_id JOIN creator_profiles c ON c.id=d.creator_id JOIN business_profiles b ON b.id=d.business_id
         WHERE ${col}=$1 AND m.captured_at BETWEEN $2 AND $3 ORDER BY m.deal_id, m.captured_at DESC`,
       [owner, from, to],
@@ -61,6 +67,37 @@ export async function statsRoutes(app: FastifyInstance) {
       e.deals += 1;
       byCp.set(r.cp_id, e);
     }
+    // One row per influencer (or per business, for a creator), each with its posts.
+    const perf = new Map<string, StatsPerformer>();
+    for (const r of latest) {
+      const e = perf.get(r.cp_id) ?? {
+        id: r.cp_id, name: r.cp_name, avatarUrl: fileUrl(ctx, r.cp_upload), initials: initials(r.cp_name), isDemo: r.cp_demo,
+        posts: 0, views: 0, likes: 0, comments: 0, saves: 0, engagementBps: null, amount: 0, costPerThousandViews: null, items: [],
+      };
+      const t = r.agreed_terms ?? {};
+      const qty = t.quantity && t.quantity > 1 ? `${t.quantity} × ` : '';
+      const label = t.deliverableType ? (DELIVERABLE_LABELS[t.deliverableType] ?? t.deliverableType) : null;
+      const named = !!label && !!t.platform && label.toLowerCase().includes(PLATFORM_LABELS[t.platform].toLowerCase());
+      const title = label ? `${qty}${label}${t.platform && !named ? ` on ${PLATFORM_LABELS[t.platform]}` : ''}` : r.reference;
+      e.items.push({
+        dealId: r.deal_id, reference: r.reference, title, platform: t.platform ?? null, postUrl: r.post_url,
+        views: Number(r.views ?? 0), likes: Number(r.likes ?? 0), comments: Number(r.comments ?? 0), saves: Number(r.saves ?? 0), shares: Number(r.shares ?? 0),
+        promoCodeUses: Number(r.promo_code_uses ?? 0), linkClicks: Number(r.link_clicks ?? 0), amount: Number(r.amount), source: r.source, capturedAt: iso(r.captured_at)!,
+      });
+      perf.set(r.cp_id, e);
+    }
+    const performers = [...perf.values()].map((e) => {
+      const tot = (k: 'views' | 'likes' | 'comments' | 'saves' | 'amount') => e.items.reduce((a, i) => a + i[k], 0);
+      const views = tot('views');
+      const amount = tot('amount');
+      const interactions = tot('likes') + tot('comments') + tot('saves');
+      return {
+        ...e, posts: e.items.length, views, likes: tot('likes'), comments: tot('comments'), saves: tot('saves'), amount,
+        engagementBps: views > 0 ? Math.round((interactions * 10000) / views) : null,
+        costPerThousandViews: views > 0 && amount > 0 ? Math.round((amount * 1000) / views) : null,
+        items: e.items.sort((a, b) => b.views - a.views),
+      };
+    }).sort((a, b) => b.views - a.views);
     const money = await sql.one<{ total: number }>(
       isBiz
         ? `SELECT COALESCE(SUM(p.amount),0)::bigint AS total FROM payments p JOIN deals d ON d.id=p.deal_id WHERE ${col}=$1 AND p.status IN ('succeeded','partially_refunded') AND p.succeeded_at BETWEEN $2 AND $3`
@@ -99,6 +136,7 @@ export async function statsRoutes(app: FastifyInstance) {
       },
       viewsByDay: series.map((s) => ({ date: s.day, views: s.views })),
       byCounterpart: [...byCp.values()].sort((a, b) => b.views - a.views),
+      performers,
       provenance,
       needsAttention,
       recentActivity: activity.map((a) => ({ dealId: a.deal_id, reference: a.reference, description: a.description, createdAt: iso(a.created_at)! })),

@@ -5,6 +5,7 @@ import { campaignRoutes } from './campaigns';
 import { dealRoutes } from './deals';
 import { discoveryRoutes } from './discovery';
 import { legalRoutes } from './legal';
+import { matchRoutes } from './match';
 import { messageRoutes } from './messages';
 import { profileRoutes } from './profiles';
 import { sandboxRoutes } from './sandbox';
@@ -20,6 +21,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(discoveryRoutes);
       await v1.register(profileRoutes);
       await v1.register(legalRoutes);
+      await v1.register(matchRoutes);
       await v1.register(campaignRoutes);
       await v1.register(dealRoutes);
       await v1.register(messageRoutes);

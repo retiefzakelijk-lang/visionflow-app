@@ -1,5 +1,7 @@
 import {
   engagementBps,
+  type AudienceGroup,
+  type TargetMarket,
   type BusinessProfileDTO,
   type Category,
   type CreatorCard,
@@ -30,6 +32,7 @@ interface CreatorRow {
   emirate: string;
   city: string;
   languages: string[];
+  audience_groups: AudienceGroup[];
   available_for_work: boolean;
   profile_status: string;
   permit_status: string;
@@ -114,10 +117,18 @@ async function toCards(ctx: AppContext, sql: Sql, rows: CreatorRow[], businessId
       profileVerified: !!r.profile_verified_at && !r.is_demo,
       permitVerified: compliance.showPermitStatusPublicly && r.permit_status === 'verified' && !r.is_demo,
       availableForWork: r.available_for_work,
+      audienceGroups: r.audience_groups ?? [],
       isDemo: r.is_demo,
       saved: saved.has(r.id),
     };
   });
+}
+
+/** Cards for specific creators, keyed by id (used by the match assistant). */
+export async function cardsForIds(ctx: AppContext, sql: Sql, ids: string[], businessId: string | null): Promise<Map<string, CreatorCard>> {
+  if (!ids.length) return new Map();
+  const rows = await sql.many<CreatorRow>(`SELECT c.* FROM creator_profiles c WHERE c.id = ANY($1::uuid[])`, [ids]);
+  return new Map((await toCards(ctx, sql, rows, businessId)).map((c) => [c.id, c]));
 }
 
 export async function searchCreators(ctx: AppContext, user: AuthUser, q: CreatorSearchInput & { cursor: number; limit: number; sort: string }) {
@@ -273,7 +284,7 @@ export async function creatorProfile(ctx: AppContext, sql: Sql, creatorId: strin
 
 export async function businessProfileDTO(ctx: AppContext, sql: Sql, businessId: string): Promise<BusinessProfileDTO> {
   const b = await sql.maybe<{
-    id: string; business_name: string; business_type: string; description: string | null; website_url: string | null; instagram_handle: string | null; tiktok_handle: string | null; emirate: string; city: string; area: string | null; business_email: string | null; business_phone: string | null; logo_upload_id: string | null; status: string; verification_status: string; marketing_goal: string | null; preferred_categories: string[]; budget_min: number | null; budget_max: number | null; preferred_platforms: Platform[]; preferred_emirates: string[]; cat_slug: string | null; cat_name: string | null; is_demo: boolean;
+    id: string; business_name: string; business_type: string; description: string | null; website_url: string | null; instagram_handle: string | null; tiktok_handle: string | null; emirate: string; city: string; area: string | null; business_email: string | null; business_phone: string | null; logo_upload_id: string | null; status: string; verification_status: string; marketing_goal: string | null; target_market: TargetMarket | null; preferred_categories: string[]; budget_min: number | null; budget_max: number | null; preferred_platforms: Platform[]; preferred_emirates: string[]; cat_slug: string | null; cat_name: string | null; is_demo: boolean;
   }>(
     `SELECT b.*, c.slug AS cat_slug, c.name AS cat_name FROM business_profiles b LEFT JOIN categories c ON c.id=b.category_id WHERE b.id=$1`,
     [businessId],
@@ -304,6 +315,7 @@ export async function businessProfileDTO(ctx: AppContext, sql: Sql, businessId: 
           budgetMax: b.budget_max,
           preferredPlatforms: b.preferred_platforms,
           preferredEmirates: b.preferred_emirates,
+          targetMarket: b.target_market,
         }
       : null,
     isDemo: b.is_demo,

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { MARKETING_GOALS, PLATFORMS, PLATFORM_LABELS, UAE_EMIRATES, businessPreferencesSchema, minorToMajorString, parseMajorToMinor, type MarketingGoal, type MeUser, type Platform } from '@cm/shared';
+import { MARKETING_GOALS, PLATFORMS, PLATFORM_LABELS, TARGET_MARKETS, TARGET_MARKET_LABELS, UAE_EMIRATES, businessPreferencesSchema, minorToMajorString, parseMajorToMinor, type MarketingGoal, type MeUser, type Platform, type TargetMarket } from '@cm/shared';
 import { api } from '@/api';
 import { qk, useConfig, useMyBusinessProfile } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
@@ -19,10 +19,11 @@ interface Values {
   budgetMax: string;
   preferredPlatforms: Platform[];
   preferredEmirates: string[];
+  targetMarket: TargetMarket | '';
 }
 
 const money = (s: string) => (s.trim() ? parseMajorToMinor(s) ?? -1 : null);
-const prepare = (v: Values) => ({ ...v, marketingGoal: v.marketingGoal || undefined, budgetMin: money(v.budgetMin), budgetMax: money(v.budgetMax) });
+const prepare = (v: Values) => ({ ...v, marketingGoal: v.marketingGoal || undefined, targetMarket: v.targetMarket || null, budgetMin: money(v.budgetMin), budgetMax: money(v.budgetMax) });
 
 export default function BusinessPreferences() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
@@ -34,7 +35,7 @@ export default function BusinessPreferences() {
   const [formError, setFormError] = useState<string | null>(null);
   const { control, handleSubmit, setError, reset, formState } = useForm<Values>({
     resolver: preparedResolver(businessPreferencesSchema, prepare),
-    defaultValues: { marketingGoal: '', preferredCategories: [], budgetMin: '', budgetMax: '', preferredPlatforms: [], preferredEmirates: [] },
+    defaultValues: { marketingGoal: '', preferredCategories: [], budgetMin: '', budgetMax: '', preferredPlatforms: [], preferredEmirates: [], targetMarket: '' },
   });
 
   useEffect(() => {
@@ -47,6 +48,7 @@ export default function BusinessPreferences() {
       budgetMax: p.budgetMax != null ? minorToMajorString(p.budgetMax) : '',
       preferredPlatforms: p.preferredPlatforms,
       preferredEmirates: p.preferredEmirates,
+      targetMarket: p.targetMarket ?? '',
     });
   }, [existing.data, reset]);
 
@@ -93,6 +95,16 @@ export default function BusinessPreferences() {
             <View style={{ gap: space.sm }}>
               <FieldLabel label="Main goal" error={fieldState.error ? 'Choose a goal' : undefined} />
               <OptionGroup options={MARKETING_GOALS.map((g) => ({ value: g, label: MARKETING_GOAL_LABELS[g] }))} value={field.value || null} onChange={(v) => field.onChange(v)} />
+            </View>
+          )}
+        />
+        <Controller
+          control={control}
+          name="targetMarket"
+          render={({ field }) => (
+            <View style={{ gap: space.sm }}>
+              <FieldLabel label="Who do you want to reach?" optional />
+              <OptionGroup options={TARGET_MARKETS.map((t) => ({ value: t, label: TARGET_MARKET_LABELS[t] }))} value={field.value || null} onChange={(v) => field.onChange(v)} />
             </View>
           )}
         />

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
+import { Search, SlidersHorizontal, Sparkles, Target, X } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthProvider';
-import { useConfig, useCreatorSearch, usePromotion, type CreatorFilters } from '@/api/queries';
-import { Banner, Chip, EmptyState, ErrorState, LoadingState, Text } from '@/components';
+import { useConfig, useCreatorSearch, useInterestedCreators, usePromotion, type CreatorFilters } from '@/api/queries';
+import { Avatar, Banner, ChevronForward, Chip, EmptyState, ErrorState, LoadingState, Row, Text } from '@/components';
 import { CreatorCardView } from '@/features/creators/CreatorCard';
 import { activeFilterCount, FilterSheet } from '@/features/creators/FilterSheet';
 import { TabHeader } from '@/features/TabHeader';
@@ -21,6 +21,7 @@ export default function Discover() {
   const { user } = useAuth();
   const config = useConfig();
   const promo = usePromotion();
+  const interested = useInterestedCreators(user?.role === 'business');
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 350);
   const [filters, setFilters] = useState<CreatorFilters>({ sort: 'recommended' });
@@ -34,6 +35,43 @@ export default function Discover() {
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.md }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Find my match. Describe your post and budget and get your top ten influencers." onPress={() => router.push('/match')} style={({ pressed }) => [styles.matchCard, pressed && { opacity: 0.9 }]} testID="find-my-match">
+        <View style={styles.matchIcon}>
+          <Target size={22} color={colors.navy900} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="bodyStrong" color={colors.textInverse}>
+            Find my match
+          </Text>
+          <Text variant="small" color="#C9D3DD">
+            Describe your post, budget and target market. Get your top 10 influencers.
+          </Text>
+        </View>
+        <ChevronForward color={colors.textInverse} />
+      </Pressable>
+      {interested.data?.items.length ? (
+        <View style={{ gap: space.sm }}>
+          <Text variant="smallStrong">Interested in working with you</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+            {interested.data.items.map((c) => (
+              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${c.displayName}, interested in working with you`} onPress={() => router.push(`/creator/${c.id}`)} style={styles.interested}>
+                <Avatar uri={c.avatarUrl} initials={c.initials} size={36} />
+                <View style={{ gap: 2 }}>
+                  <Text variant="smallStrong" numberOfLines={1}>
+                    {c.displayName}
+                  </Text>
+                  <Row gap={space.xs}>
+                    <Text variant="caption" muted numberOfLines={1}>
+                      {c.primaryCategory?.name ?? 'Creator'}
+                      {c.isDemo ? ' · Sample' : ''}
+                    </Text>
+                  </Row>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
       {promo.data?.eligible && promo.data.promotion ? (
         <Banner tone="accent" icon={Sparkles} title={promo.data.promotion.headline} body={promo.data.promotion.detail} />
       ) : null}
@@ -148,6 +186,9 @@ export default function Discover() {
 }
 
 const styles = StyleSheet.create({
+  matchCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.navy900, borderRadius: radius.lg, padding: space.lg },
+  matchIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.coral500, alignItems: 'center', justifyContent: 'center' },
+  interested: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md, minHeight: touchTarget },
   searchRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   search: {
     flex: 1,

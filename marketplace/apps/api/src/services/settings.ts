@@ -38,6 +38,11 @@ export interface PayoutReleaseSettings {
   holdDays: number;
 }
 
+export interface MatchingSettings {
+  /** Let an AI model help read a business's brief. It never ranks creators; ranking follows the published rules. */
+  aiBriefReading: boolean;
+}
+
 const DEFAULTS = {
   fees: DEFAULT_FEE_SETTINGS,
   review_workflow: {
@@ -56,6 +61,7 @@ const DEFAULTS = {
   } as LegalSettings,
   content_checks: { autoDeclineOnRuleFailures: true, spellCheck: true, blockOnSpelling: false, aiAdvisory: false } as ContentCheckSettings,
   payout_release: { creatorCashOut: true, holdDays: 1 } as PayoutReleaseSettings,
+  matching: { aiBriefReading: false } as MatchingSettings,
   compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18 } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;

@@ -201,6 +201,7 @@ export interface SettingsResponse {
   compliance: { requirePermitForActivation: boolean; showPermitStatusPublicly: boolean; requireBusinessReviewBeforeOffers: boolean; requireBusinessVerificationToPay: boolean; requireCreatorIdentityForPayout: boolean; minimumCreatorAge: number };
   contentChecks: { autoDeclineOnRuleFailures: boolean; spellCheck: boolean; blockOnSpelling: boolean; aiAdvisory: boolean };
   payoutRelease: { creatorCashOut: boolean; holdDays: number };
+  matching: { aiBriefReading: boolean };
   aiAdvisoryConfigured: boolean;
   featureFlags: Record<string, boolean>;
   featureFlagDetails: { key: string; enabled: boolean; description: string | null }[];

@@ -2,10 +2,12 @@ import { initialsOf } from '@/features/TabHeader';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Inbox, Megaphone } from 'lucide-react-native';
-import { DELIVERABLE_LABELS, formatAED, type CampaignDTO, type DealSummaryDTO } from '@cm/shared';
-import { useCampaigns, useDeal, useDeals } from '@/api/queries';
-import { Avatar, Card, EmptyState, ErrorState, LoadingState, Row, SampleBadge, Segmented, StatusChip, Text } from '@/components';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Check, Inbox, Megaphone } from 'lucide-react-native';
+import { DELIVERABLE_LABELS, formatAED, type CampaignDTO, type DealSummaryDTO, type RecommendedBusiness } from '@cm/shared';
+import { api } from '@/api';
+import { useCampaigns, useDeal, useDeals, useRecommendedBusinesses } from '@/api/queries';
+import { Avatar, Button, Card, EmptyState, ErrorState, LoadingState, Row, SampleBadge, Segmented, StatusChip, Text } from '@/components';
 import { CreatorStatusBanners } from '@/features/creatorStatus';
 import { TabHeader } from '@/features/TabHeader';
 import { formatDate, formatDateTime, humanize } from '@/lib/format';
@@ -100,11 +102,65 @@ function CampaignCard({ c, onPress }: { c: CampaignDTO; onPress: () => void }) {
   );
 }
 
+function RecommendedCard({ b }: { b: RecommendedBusiness }) {
+  const qc = useQueryClient();
+  const interest = useMutation({
+    mutationFn: () => api.post(`/v1/match/businesses/${b.id}/interest`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['match', 'businesses'] }),
+  });
+  const done = b.interested || interest.isSuccess;
+  return (
+    <Card style={{ width: 272 }} testID="recommended-card">
+      <View style={{ gap: space.sm, flex: 1 }}>
+        <Row gap={space.sm}>
+          <Avatar uri={b.logoUrl} initials={b.initials} size={40} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Row gap={space.xs}>
+              <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {b.businessName}
+              </Text>
+              {b.isDemo ? <SampleBadge /> : null}
+            </Row>
+            <Text variant="caption" muted numberOfLines={1}>
+              {b.category?.name ?? 'Business'} · {b.city}
+            </Text>
+          </View>
+        </Row>
+        <View style={{ gap: 4, flex: 1 }}>
+          {b.reasons.slice(0, 3).map((r) => (
+            <Row key={r} gap={space.xs} style={{ alignItems: 'flex-start' }}>
+              <Check size={14} color={colors.success} style={{ marginTop: 3 }} />
+              <Text variant="small" style={{ flex: 1 }}>
+                {r}
+              </Text>
+            </Row>
+          ))}
+        </View>
+        {interest.isError ? (
+          <Text variant="caption" color={colors.danger}>
+            That did not go through. Try again.
+          </Text>
+        ) : null}
+        <Button
+          label={done ? 'They know you are interested' : 'I am interested'}
+          variant={done ? 'ghost' : 'secondary'}
+          size="sm"
+          disabled={done}
+          loading={interest.isPending}
+          onPress={() => interest.mutate()}
+          testID="interest-button"
+        />
+      </View>
+    </Card>
+  );
+}
+
 export default function Opportunities() {
   const router = useRouter();
   const [tab, setTab] = useState<'offers' | 'briefs'>('offers');
   const offers = useDeals('negotiating');
   const campaigns = useCampaigns({});
+  const recommended = useRecommendedBusinesses();
   const q = tab === 'offers' ? offers : campaigns;
   const pending = (offers.data?.items ?? []).slice().sort((a, b) => Number(b.needsMyAction) - Number(a.needsMyAction));
 
@@ -122,6 +178,23 @@ export default function Opportunities() {
       </TabHeader>
       <ScrollView contentContainerStyle={{ paddingHorizontal: screenPadding, paddingBottom: space.xxxl, gap: space.md }}>
         <CreatorStatusBanners />
+        {recommended.data?.items.length ? (
+          <View style={{ gap: space.sm }} testID="recommended-for-you">
+            <View style={{ gap: 2 }}>
+              <Text variant="heading" accessibilityRole="header">
+                Recommended for you
+              </Text>
+              <Text variant="small" muted>
+                Businesses that match what you post. Tell them you are interested and they can send you an offer.
+              </Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingEnd: screenPadding }} style={{ marginEnd: -screenPadding }}>
+              {recommended.data.items.map((b) => (
+                <RecommendedCard key={b.id} b={b} />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
         {q.isLoading ? (
           <LoadingState rows={3} />
         ) : q.isError ? (
