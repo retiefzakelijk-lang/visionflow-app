@@ -61,3 +61,12 @@ any change of staff with access. Put the dates in a calendar.
   the staff console or the shared package. Findings that reach only the phone app's build tooling are
   listed. They run on the developer's machine during a build, not on the server or in the app.
 - The server refuses to start in production with placeholder, short or reused secrets.
+
+## Creating the first secrets
+
+The four secrets the server makes for itself (`JWT_SECRET`, `DATA_ENCRYPTION_KEY`,
+`STORAGE_SIGNING_SECRET`, `ANALYTICS_HASH_SECRET`) come from `pnpm secrets:generate`. It writes
+random values to an owner-only file and never prints them. Copy them into the password manager and
+the host's secret store, then delete the file. Keys from other companies (payment, messaging, email,
+UAE PASS, licence and identity checks) are issued in those companies' dashboards after the account
+owner signs up.

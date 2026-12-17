@@ -19,7 +19,8 @@
     "test": "pnpm -r --if-present test",
     "format": "prettier --write .",
     "security:scan": "node tools/scan-secrets.mjs",
-    "security:audit": "node tools/audit-server.mjs"
+    "security:audit": "node tools/audit-server.mjs",
+    "secrets:generate": "node tools/generate-secrets.mjs"
   },
   "devDependencies": {
     "prettier": "^3.6.0",
