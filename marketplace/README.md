@@ -64,6 +64,8 @@ cover the complete demo flow plus every scenario in spec §27. See
 | [docs/PAYMENTS_AND_COMPLIANCE.md](docs/PAYMENTS_AND_COMPLIANCE.md) | Money flow, fees and rounding, ledger, payouts, compliance boundaries, go-live list |
 | [docs/ASSISTANT.md](docs/ASSISTANT.md) | Help assistant chat: what it answers from, its two modes and its limits |
 | [docs/MATCHING.md](docs/MATCHING.md) | Match assistant, recommendations, results dashboard: how ranking works and what the AI may do |
+| [docs/SECURITY.md](docs/SECURITY.md) | Protections in the code, the security review and its fixes, and what must be set up before launch |
+| [docs/SECRETS_AND_ACCESS.md](docs/SECRETS_AND_ACCESS.md) | Every login, key and secret: where it comes from and where it goes |
 | [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) | Automated coverage map and manual release checks |
 | [CLAUDE.md](CLAUDE.md) | Rules and conventions for contributors and coding agents |
 

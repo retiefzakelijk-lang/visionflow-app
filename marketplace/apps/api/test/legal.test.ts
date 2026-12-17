@@ -147,20 +147,32 @@ describe('UAE PASS', () => {
       fake.profiles.set('code-a', { uuid: 'uuid-a', userType: 'SOP2', fullName: 'Verified Person', email: creator.email });
 
       // Sign-in before linking: refused even though the email matches an account.
-      let start = await expectOk(call<{ url: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
+      let start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
       expect((await callback(`code=code-a&state=${stateOf(start.url)}`)).get('error')).toBe('UAEPASS_NOT_LINKED');
 
       // Linking needs a signed-in user.
       expect((await call(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'link' })).status).toBe(401);
-      start = await expectOk(call<{ url: string }>(app, 'POST', '/v1/auth/uaepass/start', creator.token, { purpose: 'link' }));
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', creator.token, { purpose: 'link' }));
       const state = stateOf(start.url);
       let back = await callback(`code=code-a&state=${state}`);
       expect(back.get('purpose')).toBe('link');
       // The same state cannot be used again.
       expect((await callback(`code=code-a&state=${state}`)).get('error')).toBe('UAEPASS_STATE_INVALID');
-      // Another user cannot redeem the link ticket.
+      // Nothing is linked by the redirect alone: the account is untouched until the app finishes.
+      expect((await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', creator.token))).uaePass.linked).toBe(false);
+      // The ticket without the verifier from the start is refused, and is burned by the attempt.
+      expect((await call(app, 'POST', '/v1/auth/uaepass/complete', creator.token, { ticket: back.get('ticket'), verifier: 'not-the-right-verifier' })).status).toBe(400);
+      expect((await call(app, 'POST', '/v1/auth/uaepass/complete', creator.token, { ticket: back.get('ticket'), verifier: start.verifier })).status).toBe(400);
+      // Another user cannot finish someone else's link, even holding the ticket and verifier.
       const stranger = await register(app, 'creator');
-      expect((await call(app, 'POST', '/v1/auth/uaepass/complete', stranger.token, { ticket: back.get('ticket') })).status).toBe(400 + 3);
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', creator.token, { purpose: 'link' }));
+      back = await callback(`code=code-a&state=${stateOf(start.url)}`);
+      expect((await call(app, 'POST', '/v1/auth/uaepass/complete', stranger.token, { ticket: back.get('ticket'), verifier: start.verifier })).status).toBe(403);
+      expect((await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', stranger.token))).uaePass.linked).toBe(false);
+      // The creator finishes their own flow.
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', creator.token, { purpose: 'link' }));
+      back = await callback(`code=code-a&state=${stateOf(start.url)}`);
+      await expectOk(call(app, 'POST', '/v1/auth/uaepass/complete', creator.token, { ticket: back.get('ticket'), verifier: start.verifier }));
 
       const legal = await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', creator.token));
       expect(legal.uaePass).toMatchObject({ available: true, linked: true, level: 'SOP2', verified: true });
@@ -168,18 +180,22 @@ describe('UAE PASS', () => {
       expect((await submitCreatorLegal(app, creator.token, { idType: 'uae_pass', idUploadId: null })).status).toBe(200);
 
       // The same UAE PASS account cannot be linked to a second user.
-      start = await expectOk(call<{ url: string }>(app, 'POST', '/v1/auth/uaepass/start', stranger.token, { purpose: 'link' }));
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', stranger.token, { purpose: 'link' }));
       expect((await callback(`code=code-a&state=${stateOf(start.url)}`)).get('error')).toBe('UAEPASS_ALREADY_LINKED');
 
       // Sign-in now works, with a one-time ticket.
-      start = await expectOk(call<{ url: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
       back = await callback(`code=code-a&state=${stateOf(start.url)}`);
-      const done = await expectOk(call<{ session: AuthSession }>(app, 'POST', '/v1/auth/uaepass/complete', undefined, { ticket: back.get('ticket') }));
-      expect(done.session.user.email).toBe(creator.email);
+      // A sign-in ticket alone (for example one sent to a victim, or intercepted) gives no session.
       expect((await call(app, 'POST', '/v1/auth/uaepass/complete', undefined, { ticket: back.get('ticket') })).status).toBe(400);
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
+      back = await callback(`code=code-a&state=${stateOf(start.url)}`);
+      const done = await expectOk(call<{ session: AuthSession }>(app, 'POST', '/v1/auth/uaepass/complete', undefined, { ticket: back.get('ticket'), verifier: start.verifier }));
+      expect(done.session.user.email).toBe(creator.email);
+      expect((await call(app, 'POST', '/v1/auth/uaepass/complete', undefined, { ticket: back.get('ticket'), verifier: start.verifier })).status).toBe(400);
 
       // A failed exchange and a cancelled redirect give no ticket.
-      start = await expectOk(call<{ url: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
+      start = await expectOk(call<{ url: string; verifier: string }>(app, 'POST', '/v1/auth/uaepass/start', undefined, { purpose: 'sign_in' }));
       expect((await callback(`code=wrong&state=${stateOf(start.url)}`)).get('error')).toBe('UAEPASS_FAILED');
       expect((await callback(`code=code-a&state=made-up`)).get('error')).toBe('UAEPASS_STATE_INVALID');
 

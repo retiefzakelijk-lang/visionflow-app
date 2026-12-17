@@ -1,3 +1,4 @@
+import { uaePassFlow } from '@/auth/uaePassFlow';
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -65,7 +66,8 @@ function UaePassCard({ legal, onChanged }: { legal: LegalProfileDTO; onChanged: 
     setError(null);
     setBusy(true);
     try {
-      const { url } = await api.post<{ url: string }>('/v1/auth/uaepass/start', { purpose: 'link', channel: 'app' });
+      const { url, verifier } = await api.post<{ url: string; verifier: string }>('/v1/auth/uaepass/start', { purpose: 'link', channel: 'app' });
+      await uaePassFlow.begin(verifier);
       await Linking.openURL(url);
     } catch (e) {
       setError(errorMessage(e));

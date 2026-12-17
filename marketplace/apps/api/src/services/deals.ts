@@ -26,7 +26,7 @@ import { notFound } from '../lib/errors';
 import { initials, iso, maskReference } from '../lib/format';
 import { getFeeSettings, getSetting } from './settings';
 import { dealPromotion } from './promotions';
-import { fileUrl } from './uploads';
+import { fileUrl, PRIVATE_TTL } from './uploads';
 
 export interface DealRow {
   id: string;
@@ -59,7 +59,9 @@ export interface Actor {
 }
 
 export function actorFor(user: AuthUser, deal: Pick<DealRow, 'business_id' | 'creator_id'>): Actor {
-  if (user.role === 'admin' || user.role === 'support') return { userId: user.id, role: 'admin' };
+  // Staff reach customer deal routes only with a current authenticator sign-in. Without it
+  // they are treated like any other non-party (404). The console uses the audited /admin routes.
+  if ((user.role === 'admin' || user.role === 'support') && user.mfa) return { userId: user.id, role: 'admin' };
   if (user.businessId && user.businessId === deal.business_id) return { userId: user.id, role: 'business' };
   if (user.creatorId && user.creatorId === deal.creator_id) return { userId: user.id, role: 'creator' };
   throw notFound('Deal');
@@ -369,7 +371,7 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
       createdAt: iso(s.created_at)!,
       files: files
         .filter((f) => f.submission_id === s.id)
-        .map((f) => ({ id: f.id, url: fileUrl(ctx, f.upload_id, f.status), mimeType: f.mime_type, fileName: f.file_name, sizeBytes: f.size_bytes })),
+        .map((f) => ({ id: f.id, url: fileUrl(ctx, f.upload_id, f.status, PRIVATE_TTL), mimeType: f.mime_type, fileName: f.file_name, sizeBytes: f.size_bytes })),
       reviews: reviews
         .filter((r) => r.submission_id === s.id)
         .map((r) => ({
@@ -389,7 +391,7 @@ export async function buildDealDetail(ctx: AppContext, sql: Sql, dealId: string,
       platform: p.platform as never,
       status: p.status as never,
       linkCheck: p.link_check,
-      evidence: p.evidence_upload_ids.map((id) => ({ id, url: fileUrl(ctx, id) })),
+      evidence: p.evidence_upload_ids.map((id) => ({ id, url: fileUrl(ctx, id, undefined, PRIVATE_TTL) })),
       comment: p.review_comment,
       postedAt: iso(p.posted_at),
       createdAt: iso(p.created_at)!,

@@ -6,6 +6,7 @@ import type { AuthSession } from '@cm/shared';
 import { api, errorMessage } from '@/api';
 import { qk } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
+import { uaePassFlow } from '@/auth/uaePassFlow';
 import { Banner, Button, LoadingState, Screen, Text } from '@/components';
 import { homeRouteFor } from '@/lib/routing';
 import { space } from '@/theme';
@@ -38,7 +39,13 @@ export default function UaePassReturn() {
     started.current = true;
     (async () => {
       try {
-        const res = await api.post<{ session: AuthSession | null; linked: boolean }>('/v1/auth/uaepass/complete', { ticket: params.ticket });
+        // Only a flow this device started can be finished here.
+        const verifier = await uaePassFlow.take();
+        if (!verifier) {
+          setError('This sign-in was not started on this device. Start again from the app.');
+          return;
+        }
+        const res = await api.post<{ session: AuthSession | null; linked: boolean }>('/v1/auth/uaepass/complete', { ticket: params.ticket, verifier });
         if (res.session) {
           const me = await acceptSession(res.session);
           router.replace(homeRouteFor(me));

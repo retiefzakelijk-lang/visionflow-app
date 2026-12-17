@@ -293,7 +293,8 @@ export async function adminRoutes(app: FastifyInstance) {
     const staff = requireStaff(req, 'content.review');
     const { id } = idParam.parse(req.params);
     const u = await sql.maybe<{ purpose: string }>(`SELECT purpose FROM uploads WHERE id=$1 AND status='uploaded'`, [id]);
-    if (!u) throw notFound('File');
+    // Identity and permit documents open only through their own review routes and permissions.
+    if (!u || !['metrics_evidence', 'post_evidence', 'dispute_evidence', 'content', 'message_attachment'].includes(u.purpose)) throw notFound('File');
     await audit(sql, act(req, staff), 'evidence.viewed', 'upload', id, { purpose: u.purpose });
     return { url: privateFileUrl(ctx, id) };
   });

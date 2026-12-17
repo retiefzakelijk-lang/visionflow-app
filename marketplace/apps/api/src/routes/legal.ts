@@ -109,10 +109,13 @@ export async function legalRoutes(app: FastifyInstance) {
     const input = parse(z.object({ purpose: z.enum(['sign_in', 'link']), channel: z.enum(['web', 'app']).default('web') }), req.body);
     const user = input.purpose === 'link' ? requireRole(req, 'business', 'creator') : null;
     const state = newOpaqueToken();
-    await sql.exec(`INSERT INTO oauth_states (provider, state_hash, user_id, expires_at) VALUES ('uaepass',$1,$2,$3)`, [
-      sha256(state), user?.id ?? null, new Date(Date.now() + STATE_TTL_MINUTES * 60_000),
+    // The verifier goes only to the caller and never through the browser redirect. Finishing
+    // the flow needs it, so a ticket that is intercepted or handed to someone else is useless.
+    const verifier = newOpaqueToken();
+    await sql.exec(`INSERT INTO oauth_states (provider, state_hash, user_id, verifier_hash, expires_at) VALUES ('uaepass',$1,$2,$3,$4)`, [
+      sha256(state), user?.id ?? null, sha256(verifier), new Date(Date.now() + STATE_TTL_MINUTES * 60_000),
     ]);
-    return { url: ctx.uaePass.authorizeUrl(state, input.channel) };
+    return { url: ctx.uaePass.authorizeUrl(state, input.channel), verifier };
   });
 
   /**
@@ -144,50 +147,63 @@ export async function legalRoutes(app: FastifyInstance) {
       return back({ error: 'UAEPASS_FAILED' });
     }
 
-    const outcome = await ctx.db.tx(async (tx): Promise<{ userId: string } | { error: string }> => {
-      const owner = await tx.maybe<{ id: string; role: string; status: string }>(`SELECT id, role, status FROM users WHERE uaepass_uuid=$1 FOR UPDATE`, [profile.uuid]);
-      if (st.user_id) {
-        // Linking: the UAE PASS account must not already belong to someone else.
-        if (owner && owner.id !== st.user_id) return { error: 'UAEPASS_ALREADY_LINKED' };
-        await tx.exec(`UPDATE users SET uaepass_uuid=$2, uaepass_user_type=$3, uaepass_full_name=$4, uaepass_linked_at=now() WHERE id=$1`, [st.user_id, profile.uuid, profile.userType, profile.fullName]);
-        await audit(tx, { id: st.user_id, role: 'user', ip: req.ip }, 'user.uaepass_linked', 'user', st.user_id, { level: profile.userType });
-        return { userId: st.user_id };
-      }
+    // Nothing is written to any account here. The callback only records what UAE PASS said;
+    // the account is touched when the device that started the flow completes it.
+    const owner = await sql.maybe<{ id: string; role: string; status: string }>(`SELECT id, role, status FROM users WHERE uaepass_uuid=$1`, [profile.uuid]);
+    let resultUserId: string;
+    if (st.user_id) {
+      if (owner && owner.id !== st.user_id) return back({ error: 'UAEPASS_ALREADY_LINKED' });
+      resultUserId = st.user_id;
+    } else {
       // Sign-in: only for an account that was linked while signed in. Never matched by email.
-      if (!owner) return { error: 'UAEPASS_NOT_LINKED' };
-      if (owner.role !== 'business' && owner.role !== 'creator') return { error: 'UAEPASS_NOT_ALLOWED' };
-      if (owner.status === 'suspended' || owner.status === 'deleted') return { error: 'ACCOUNT_SUSPENDED' };
-      await tx.exec(`UPDATE users SET uaepass_user_type=$2, uaepass_full_name=$3 WHERE id=$1`, [owner.id, profile.userType, profile.fullName]);
-      return { userId: owner.id };
-    });
-    if ('error' in outcome) return back({ error: outcome.error });
+      if (!owner) return back({ error: 'UAEPASS_NOT_LINKED' });
+      if (owner.role !== 'business' && owner.role !== 'creator') return back({ error: 'UAEPASS_NOT_ALLOWED' });
+      if (owner.status === 'suspended' || owner.status === 'deleted') return back({ error: 'ACCOUNT_SUSPENDED' });
+      resultUserId = owner.id;
+    }
 
     const ticket = newOpaqueToken();
-    await sql.exec(`UPDATE oauth_states SET ticket_hash=$2, result_user_id=$3, expires_at=$4 WHERE id=$1`, [
-      st.id, sha256(ticket), outcome.userId, new Date(Date.now() + TICKET_TTL_MINUTES * 60_000),
-    ]);
+    await sql.exec(
+      `UPDATE oauth_states SET ticket_hash=$2, result_user_id=$3, result_uuid=$4, result_user_type=$5, result_full_name=$6, expires_at=$7 WHERE id=$1`,
+      [st.id, sha256(ticket), resultUserId, profile.uuid, profile.userType, profile.fullName, new Date(Date.now() + TICKET_TTL_MINUTES * 60_000)],
+    );
     return back({ ticket, purpose: st.user_id ? 'link' : 'sign_in' });
   });
 
-  /** The app exchanges the one-time ticket. Sign-in returns a session; linking returns the link status. */
+  /**
+   * The app that started the flow finishes it with the one-time ticket AND the verifier it was
+   * given at the start. Sign-in returns a session; linking writes the link for the signed-in user.
+   */
   app.post('/auth/uaepass/complete', strict, async (req): Promise<{ session: AuthSession | null; linked: boolean }> => {
-    const { ticket } = parse(z.object({ ticket: z.string().min(10).max(500) }), req.body);
-    return ctx.db.tx(async (tx) => {
-      const row = await tx.maybe<{ user_id: string | null; result_user_id: string }>(
-        `UPDATE oauth_states SET ticket_hash=NULL WHERE provider='uaepass' AND ticket_hash=$1 AND expires_at > now() RETURNING user_id, result_user_id`,
+    const { ticket, verifier } = parse(z.object({ ticket: z.string().min(10).max(500), verifier: z.string().min(10).max(500) }), req.body);
+    const invalid = () => new AppError(400, 'UAEPASS_TICKET_INVALID', 'This sign-in link has expired. Start again.');
+    const result = await ctx.db.tx(async (tx): Promise<{ session: AuthSession | null; linked: boolean } | AppError> => {
+      const row = await tx.maybe<{ id: string; user_id: string | null; result_user_id: string; verifier_hash: string | null; result_uuid: string; result_user_type: string; result_full_name: string | null }>(
+        `SELECT * FROM oauth_states WHERE provider='uaepass' AND ticket_hash=$1 AND expires_at > now() FOR UPDATE`,
         [sha256(ticket)],
       );
-      if (!row) throw new AppError(400, 'UAEPASS_TICKET_INVALID', 'This sign-in link has expired. Start again.');
+      if (!row) return invalid();
+      // A ticket presented without the right verifier is burned (returned, so the burn commits).
+      await tx.exec(`UPDATE oauth_states SET ticket_hash=NULL WHERE id=$1`, [row.id]);
+      if (!row.verifier_hash || row.verifier_hash !== sha256(verifier)) return invalid();
       if (row.user_id) {
-        // Linking tickets only work for the signed-in user who started the link.
+        // Linking only works for the signed-in user who started the link.
         const user = requireUser(req);
-        if (user.id !== row.user_id) throw new AppError(403, 'FORBIDDEN', 'This link belongs to a different account');
+        if (user.id !== row.user_id) return new AppError(403, 'FORBIDDEN', 'This link belongs to a different account');
+        const owner = await tx.maybe<{ id: string }>(`SELECT id FROM users WHERE uaepass_uuid=$1 FOR UPDATE`, [row.result_uuid]);
+        if (owner && owner.id !== user.id) return new AppError(409, 'UAEPASS_ALREADY_LINKED', 'This UAE PASS account is already linked to a different account.');
+        await tx.exec(`UPDATE users SET uaepass_uuid=$2, uaepass_user_type=$3, uaepass_full_name=$4, uaepass_linked_at=now() WHERE id=$1`, [user.id, row.result_uuid, row.result_user_type, row.result_full_name]);
+        await audit(tx, { id: user.id, role: 'user', ip: req.ip }, 'user.uaepass_linked', 'user', user.id, { level: row.result_user_type });
         return { session: null, linked: true };
       }
-      const u = await tx.one<{ id: string; role: string }>(`SELECT id, role FROM users WHERE id=$1`, [row.result_user_id]);
+      const u = await tx.one<{ id: string; role: string; status: string }>(`SELECT id, role, status FROM users WHERE id=$1`, [row.result_user_id]);
+      if (u.status === 'suspended' || u.status === 'deleted') return new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended. Contact support for help.');
+      await tx.exec(`UPDATE users SET uaepass_user_type=$2, uaepass_full_name=$3 WHERE id=$1`, [u.id, row.result_user_type, row.result_full_name]);
       await audit(tx, { id: u.id, role: u.role, ip: req.ip }, 'user.login_uaepass', 'user', u.id);
       return { session: await issueSession(ctx, tx, u.id, u.role, null, undefined, req.headers['user-agent']), linked: true };
     });
+    if (result instanceof AppError) throw result;
+    return result;
   });
 
   app.delete('/auth/uaepass/link', async (req, reply) => {

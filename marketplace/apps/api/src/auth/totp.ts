@@ -53,12 +53,22 @@ export function totpAt(secret: string, timeMs = Date.now(), step = 30): string {
 
 /** Accepts the current code and one step either side (clock drift). */
 export function verifyTotp(secret: string, code: string, timeMs = Date.now()): boolean {
+  return matchTotpStep(secret, code, timeMs) !== null;
+}
+
+/**
+ * Like verifyTotp, but returns the 30-second time step the code belongs to (or null), so the
+ * caller can refuse a code that was already used.
+ */
+export function matchTotpStep(secret: string, code: string, timeMs = Date.now()): number | null {
+  let matched: number | null = null;
   for (const drift of [-1, 0, 1]) {
-    const expected = Buffer.from(totpAt(secret, timeMs + drift * 30_000));
+    const at = timeMs + drift * 30_000;
+    const expected = Buffer.from(totpAt(secret, at));
     const given = Buffer.from(code.padStart(6, '0').slice(0, 6));
-    if (expected.length === given.length && timingSafeEqual(expected, given)) return true;
+    if (expected.length === given.length && timingSafeEqual(expected, given)) matched = Math.floor(at / 1000 / 30);
   }
-  return false;
+  return matched;
 }
 
 export function otpauthUrl(secret: string, account: string, issuer = 'Creator Marketplace Admin'): string {

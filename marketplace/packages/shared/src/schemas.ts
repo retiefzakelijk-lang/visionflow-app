@@ -22,7 +22,13 @@ const trimmed = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => z.string().trim().max(max).optional().nullable();
 const uuid = z.string().uuid();
 const minorAmount = z.number().int().positive().max(1_000_000_000);
-const url = z.string().trim().url().max(500);
+/** Links are opened on phones and in the staff console, so only https web addresses are accepted. */
+const url = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .refine((v) => /^https:\/\//i.test(v), 'Enter a web address starting with https://');
 const optionalUrl = z
   .union([z.literal(''), url])
   .optional()

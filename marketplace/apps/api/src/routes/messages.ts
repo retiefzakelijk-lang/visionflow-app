@@ -4,7 +4,7 @@ import { reportSchema, sendMessageSchema, type ConversationDTO, type MessageDTO 
 import { forbidden, notFound } from '../lib/errors';
 import { initials, iso } from '../lib/format';
 import { notify } from '../services/notifications';
-import { assertOwnedUploads, fileUrl } from '../services/uploads';
+import { assertOwnedUploads, fileUrl, PRIVATE_TTL } from '../services/uploads';
 import { parse, requireUser } from '../server';
 import type { AuthUser } from '../context';
 import type { Sql } from '../db';
@@ -12,7 +12,7 @@ import type { Sql } from '../db';
 async function loadConversation(sql: Sql, id: string, user: AuthUser) {
   const c = await sql.maybe<{ id: string; deal_id: string | null; business_id: string; creator_id: string }>(`SELECT * FROM conversations WHERE id=$1`, [id]);
   if (!c) throw notFound('Conversation');
-  const staff = user.role === 'admin' || user.role === 'support';
+  const staff = (user.role === 'admin' || user.role === 'support') && user.mfa;
   const role = user.businessId === c.business_id ? 'business' : user.creatorId === c.creator_id ? 'creator' : staff ? 'admin' : null;
   if (!role) throw notFound('Conversation');
   return { c, role };
@@ -80,7 +80,7 @@ export async function messageRoutes(app: FastifyInstance) {
       offerVersionId: r.offer_version_id,
       attachments: r.attachment_upload_ids.map((aid) => {
         const a = atts.find((x) => x.id === aid);
-        return { id: aid, url: a ? fileUrl(ctx, aid, a.status) : null, fileName: a?.file_name ?? 'file', mimeType: a?.mime_type ?? 'application/octet-stream' };
+        return { id: aid, url: a ? fileUrl(ctx, aid, a.status, PRIVATE_TTL) : null, fileName: a?.file_name ?? 'file', mimeType: a?.mime_type ?? 'application/octet-stream' };
       }),
       createdAt: iso(r.created_at)!,
     }));
@@ -136,6 +136,12 @@ export async function messageRoutes(app: FastifyInstance) {
   app.post('/reports', { config: { rateLimit: { max: 10 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireUser(req);
     const input = parse(reportSchema, req.body);
+    if (input.targetType === 'message') {
+      // Only someone in the conversation can report one of its messages.
+      const m = await ctx.db.sql.maybe<{ conversation_id: string }>(`SELECT conversation_id FROM messages WHERE id=$1`, [input.targetId]);
+      if (!m) throw notFound('Message');
+      await loadConversation(ctx.db.sql, m.conversation_id, user);
+    }
     await ctx.db.sql.exec(`INSERT INTO reports (reporter_user_id, target_type, target_id, reason) VALUES ($1,$2,$3,$4)`, [user.id, input.targetType, input.targetId, input.reason]);
     if (input.targetType === 'message') await ctx.db.sql.exec(`UPDATE messages SET reported_at=now() WHERE id=$1`, [input.targetId]);
     return reply.status(201).send({ message: 'Thanks. Our team will review this report.' });

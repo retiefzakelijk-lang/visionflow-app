@@ -46,8 +46,11 @@ describe('authentication', () => {
     expect(unknown.status).toBe(wrong.status);
     expect(unknown.body.error.code).toBe(wrong.body.error.code);
     for (let i = 0; i < 8; i++) await call(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: 'wrong-password-1' });
+    // While locked even the right password fails, and the answer is the same as for an unknown
+    // email, so a lock cannot be used to find out which emails are registered.
     const locked = await call<Err>(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: 'correct-horse-42' });
-    expect(locked.body.error.code).toBe('ACCOUNT_LOCKED');
+    expect(locked.status).toBe(unknown.status);
+    expect(locked.body).toEqual(unknown.body);
   });
 
   it('rotates refresh tokens and revokes the family when an old token is reused', async () => {
@@ -63,7 +66,8 @@ describe('authentication', () => {
   it('refresh keeps an MFA session within the window, never creates or extends one', async () => {
     const { totpAt } = await import('../src/auth/totp');
     const a = await createAdmin(app);
-    const s = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/login', undefined, { email: a.email, password: 'admin-password-42', totp: totpAt(a.secret) }));
+    // An authenticator code works once; the next sign-in needs the next code.
+    const s = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/login', undefined, { email: a.email, password: 'admin-password-42', totp: totpAt(a.secret, Date.now() + 30_000) }));
     const r1 = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: s.refreshToken }));
     expect((await call(app, 'GET', '/v1/admin/overview', r1.accessToken)).status).toBe(200);
 

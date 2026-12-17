@@ -115,6 +115,14 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
 - Thirteen more help articles, and the fee and payout articles brought in line with the fee being
   included in the price and the cash-out hold.
 
+### Migration 0010: security hardening
+
+- `oauth_states.verifier_hash`: hash of the secret returned to the caller of
+  `/auth/uaepass/start`; completing the flow requires the secret.
+- `oauth_states.result_uuid`, `result_user_type`, `result_full_name`: what UAE PASS returned,
+  held until the starting device completes the flow. Nothing is written to `users` before then.
+- `users.mfa_last_step`: last accepted authenticator time step, so a code works once.
+
 ## Integrity guarantees enforced in the database
 
 | Guarantee | Mechanism |

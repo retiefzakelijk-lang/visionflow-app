@@ -161,3 +161,17 @@ Run `pnpm --filter @cm/api db:reset`, start the API, the admin console and the m
 - [ ] The note under the input says where answers come from, and says AI only when the admin switch is on.
 - [ ] Clear the conversation with the bin icon; it stays cleared after reopening.
 
+## 10. Security
+
+Automated: `api/test/security.test.ts` (authenticator lockout and reuse, reset-code cap, forged
+client address, staff access without an authenticator sign-in, identity documents, message
+reports, link schemes, production start-up checks), `auth.test.ts`, `legal.test.ts`.
+
+Manual, before each release to production:
+
+- [ ] The server starts with the production environment and fails with a placeholder secret.
+- [ ] `TRUST_PROXY` equals the real number of proxies; the audit log shows real client addresses.
+- [ ] The API is reachable only over https; the database is not reachable from the internet.
+- [ ] A staff account cannot sign in without an authenticator code.
+- [ ] Everything in `docs/SECURITY.md` under "Before real customers" is done or has an owner and date.
+

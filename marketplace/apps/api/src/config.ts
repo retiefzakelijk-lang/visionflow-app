@@ -26,6 +26,12 @@ const schema = z.object({
   PUSH_DRIVER: z.enum(['log', 'expo']).default('log'),
   ANALYTICS_HASH_SECRET: z.string().min(8).default('dev-analytics-secret'),
   RATE_LIMIT_MAX: z.coerce.number().default(300),
+  /**
+   * How many reverse proxies (load balancer, CDN) sit in front of the API. 0 = none: the
+   * X-Forwarded-For header is ignored, so a client cannot fake its address to dodge rate limits.
+   * Set it to the exact number of proxies you run, never higher.
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   /** Multiplier for the fixed per-route limits (uploads, messages, checkout…). 1 in production. */
   ROUTE_RATE_LIMIT_SCALE: z.coerce.number().min(1).default(1),
   /** Per-IP limit for sign-in, registration and code endpoints. */
@@ -59,6 +65,33 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid environment configuration:\n${msg}`);
   }
   const cfg = parsed.data;
+  const host = new URL(cfg.PUBLIC_API_URL).hostname;
+  const localHost =
+    host === 'localhost' || /^127\.|^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host) || /\.(local|test|invalid|localhost)$/.test(host);
+  // Every safety rail below depends on NODE_ENV, so a public deployment must not run without it.
+  if (cfg.NODE_ENV !== 'production' && !localHost) {
+    throw new Error('PUBLIC_API_URL is a public address but NODE_ENV is not "production". Set NODE_ENV=production on any server reachable from the internet.');
+  }
+  if (cfg.NODE_ENV === 'production') {
+    const problems: string[] = [];
+    const secrets: Record<string, string> = {
+      JWT_SECRET: cfg.JWT_SECRET,
+      STORAGE_SIGNING_SECRET: cfg.STORAGE_SIGNING_SECRET,
+      ANALYTICS_HASH_SECRET: cfg.ANALYTICS_HASH_SECRET,
+    };
+    for (const [name, value] of Object.entries(secrets)) {
+      if (value.length < 32) problems.push(`${name} must be at least 32 random characters (openssl rand -hex 32)`);
+      if (/change-me|dev-analytics-secret|example|password/i.test(value)) problems.push(`${name} is still a placeholder value`);
+    }
+    if (new Set(Object.values(secrets)).size !== Object.keys(secrets).length) problems.push('JWT_SECRET, STORAGE_SIGNING_SECRET and ANALYTICS_HASH_SECRET must all be different');
+    if (!env.DATABASE_URL) problems.push('DATABASE_URL must be set');
+    else if (/\/\/cm:cm@/.test(cfg.DATABASE_URL)) problems.push('DATABASE_URL still uses the local development password');
+    if (!cfg.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must use https');
+    for (const origin of cfg.CORS_ORIGINS.split(',').map((s) => s.trim())) {
+      if (!origin.startsWith('https://')) problems.push(`CORS_ORIGINS entry "${origin}" must be an https address`);
+    }
+    if (problems.length) throw new Error(`Refusing to start in production:\n- ${problems.join('\n- ')}`);
+  }
   // Hard safety rails (spec §10.1, §28): the mock provider can never run in production.
   if (cfg.NODE_ENV === 'production' && cfg.PAYMENT_PROVIDER === 'mock') {
     throw new Error('MockPaymentProvider must never be enabled in production. Set PAYMENT_PROVIDER to an approved provider or "none".');

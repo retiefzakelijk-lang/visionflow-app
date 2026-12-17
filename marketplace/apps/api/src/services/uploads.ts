@@ -4,13 +4,13 @@ import type { Sql } from '../db';
 import { badRequest } from '../lib/errors';
 
 const PUBLIC_TTL = 60 * 60; // profile imagery
-const PRIVATE_TTL = 15 * 60; // deal content, evidence, documents
+export const PRIVATE_TTL = 15 * 60; // deal content, evidence, documents
 
 /** Signed, short-lived URL for an upload id (caller must have authorised access to the parent record). */
-export function fileUrl(ctx: AppContext, uploadId: string | null | undefined, status?: string): string | null {
+export function fileUrl(ctx: AppContext, uploadId: string | null | undefined, status?: string, ttlSeconds: number = PUBLIC_TTL): string | null {
   if (!uploadId) return null;
   if (status && status !== 'uploaded') return null;
-  return ctx.signer.sign('get', uploadId, PUBLIC_TTL).url;
+  return ctx.signer.sign('get', uploadId, ttlSeconds).url;
 }
 
 export function privateFileUrl(ctx: AppContext, uploadId: string): string {

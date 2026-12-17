@@ -11,6 +11,7 @@ import type { ProviderEventType } from '../providers/payments/types';
 import { requireStaff } from '../server';
 import { AppError, notFound } from '../lib/errors';
 
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>
@@ -53,12 +54,12 @@ export async function sandboxRoutes(app: FastifyInstance) {
     reply.type('text/html').send(
       page(
         'Sandbox checkout',
-        `<div class="card"><h1>Sandbox checkout</h1><p>${o.metadata.description ?? ''}</p>
+        `<div class="card"><h1>Sandbox checkout</h1><p>${esc(o.metadata.description)}</p>
          <div class="amount">${formatAED(o.amount ?? 0)}</div>
-         ${done ? `<p>This session is already <strong>${o.status}</strong>.</p><a href="${o.metadata.returnUrl}"><button class="secondary">Return to the app</button></a>` : `
-         <form method="post" action="/sandbox/checkout/${ref}/complete"><input type="hidden" name="outcome" value="succeeded"><button class="primary">Simulate successful payment</button></form>
-         <form method="post" action="/sandbox/checkout/${ref}/complete"><input type="hidden" name="outcome" value="failed"><button class="danger">Simulate declined card</button></form>
-         <form method="post" action="/sandbox/checkout/${ref}/complete"><input type="hidden" name="outcome" value="cancelled"><button class="secondary">Cancel and return</button></form>`}
+         ${done ? `<p>This session is already <strong>${esc(o.status)}</strong>.</p><a href="${esc(o.metadata.returnUrl)}"><button class="secondary">Return to the app</button></a>` : `
+         <form method="post" action="/sandbox/checkout/${esc(ref)}/complete"><input type="hidden" name="outcome" value="succeeded"><button class="primary">Simulate successful payment</button></form>
+         <form method="post" action="/sandbox/checkout/${esc(ref)}/complete"><input type="hidden" name="outcome" value="failed"><button class="danger">Simulate declined card</button></form>
+         <form method="post" action="/sandbox/checkout/${esc(ref)}/complete"><input type="hidden" name="outcome" value="cancelled"><button class="secondary">Cancel and return</button></form>`}
          <p class="muted">In production this page is hosted by the approved payment provider. The app is updated only after a verified webhook arrives.</p></div>`,
       ),
     );
@@ -102,8 +103,8 @@ export async function sandboxRoutes(app: FastifyInstance) {
       page(
         'Sandbox payout setup',
         `<div class="card"><h1>Payout setup (sandbox)</h1>
-         <p>A real provider would collect identity, trade licence and bank details here — never the marketplace app. Status: <strong>${o.status}</strong>.</p>
-         <form method="post" action="/sandbox/onboarding/${ref}/complete"><button class="primary">Simulate completed payout setup</button></form>
+         <p>A real provider would collect identity, trade licence and bank details here — never the marketplace app. Status: <strong>${esc(o.status)}</strong>.</p>
+         <form method="post" action="/sandbox/onboarding/${esc(ref)}/complete"><button class="primary">Simulate completed payout setup</button></form>
          <p class="muted">UAE note: provider eligibility for individual creators must be confirmed before live payouts.</p></div>`,
       ),
     );

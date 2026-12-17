@@ -9,6 +9,7 @@
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outfile=dist/index.js",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=../../.env src/scripts/seed.ts",
+    "admin:create": "tsx --env-file-if-exists=../../.env src/scripts/create-admin.ts",
     "db:reset": "tsx --env-file-if-exists=../../.env src/scripts/migrate.ts --reset && tsx --env-file-if-exists=../../.env src/scripts/seed.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src test",

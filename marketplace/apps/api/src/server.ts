@@ -91,9 +91,12 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
 export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): Promise<FastifyInstance> {
   const cfg = opts.cfg ?? loadConfig();
   const app = Fastify({
-    logger: cfg.NODE_ENV === 'test' ? false : { level: cfg.LOG_LEVEL ?? (cfg.NODE_ENV === 'production' ? 'info' : 'debug'), redact: ['req.headers.authorization'] },
+    logger: cfg.NODE_ENV === 'test' ? false : { level: cfg.LOG_LEVEL ?? (cfg.NODE_ENV === 'production' ? 'info' : 'debug'), redact: ['req.headers.authorization'],
+      // Query strings can carry signed file links and one-time codes, so they are never logged.
+      serializers: { req: (req: { method: string; url: string; ip?: string }) => ({ method: req.method, url: req.url.split('?')[0], remoteAddress: req.ip }) },
+    },
     bodyLimit: 1024 * 1024,
-    trustProxy: true,
+    trustProxy: cfg.TRUST_PROXY > 0 ? cfg.TRUST_PROXY : false,
   });
   const ctx = opts.ctx ?? buildContext(cfg, {
     info: (m) => app.log.info(m),

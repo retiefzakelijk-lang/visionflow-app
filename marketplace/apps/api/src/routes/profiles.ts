@@ -92,8 +92,15 @@ export async function profileRoutes(app: FastifyInstance) {
   });
 
   app.get('/businesses/:id', async (req) => {
-    requireUser(req);
+    const user = requireUser(req);
     const { id } = idParam.parse(req.params);
+    // Only active businesses are visible to others; the owner and deal counterparts always are.
+    const visible = await ctx.db.sql.maybe(
+      `SELECT 1 FROM business_profiles b WHERE b.id=$1 AND (b.status='active' OR b.owner_user_id=$2
+         OR EXISTS (SELECT 1 FROM deals d WHERE d.business_id=b.id AND d.creator_id=$3))`,
+      [id, user.id, user.creatorId],
+    );
+    if (!visible && !((user.role === 'admin' || user.role === 'support') && user.mfa)) throw notFound('Business profile');
     const dto = await businessProfileDTO(ctx, ctx.db.sql, id);
     // Public view: hide private contact details until a deal is funded (anti-leakage, spec §12.1).
     return { ...dto, businessEmail: null, businessPhone: null, preferences: null };

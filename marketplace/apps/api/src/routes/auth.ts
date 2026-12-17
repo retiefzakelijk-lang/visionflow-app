@@ -14,7 +14,7 @@ import type { AppContext } from '../context';
 import type { Sql } from '../db';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { newOpaqueToken, newOtpCode, sha256 } from '../auth/tokens';
-import { newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp';
+import { matchTotpStep, newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp';
 import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
@@ -25,6 +25,8 @@ const OTP_TTL_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_SECONDS = 60;
 const LOCKOUT_THRESHOLD = 8;
+/** Codes per account, per purpose, per day. With 5 tries each this caps guessing at 25 a day. */
+const CODES_PER_DAY = 5;
 
 /**
  * `mfaVerifiedAt` is the time this session family last passed TOTP (null if never). The access
@@ -50,6 +52,13 @@ async function sendCode(ctx: AppContext, sql: Sql, userId: string, email: string
   if (recent && Date.now() - recent.created_at.getTime() < RESEND_COOLDOWN_SECONDS * 1000) {
     const wait = Math.ceil(RESEND_COOLDOWN_SECONDS - (Date.now() - recent.created_at.getTime()) / 1000);
     throw new AppError(429, 'RESEND_COOLDOWN', `Please wait ${wait} seconds before requesting another code`, undefined, { retryAfterSeconds: wait });
+  }
+  const today = await sql.one<{ n: number }>(
+    `SELECT count(*)::int AS n FROM verification_codes WHERE user_id=$1 AND purpose=$2 AND created_at > now() - interval '24 hours'`,
+    [userId, purpose],
+  );
+  if (today.n >= CODES_PER_DAY) {
+    throw new AppError(429, 'CODE_LIMIT', 'You have requested too many codes today. Try again tomorrow or contact support.');
   }
   const code = newOtpCode();
   await sql.exec(`UPDATE verification_codes SET consumed_at=now() WHERE user_id=$1 AND purpose=$2 AND consumed_at IS NULL`, [userId, purpose]);
@@ -113,16 +122,13 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/login', strict, async (req) => {
     const input = parse(loginSchema, req.body);
-    const result = await ctx.db.tx(async (sql): Promise<AuthSession | null> => {
-      const user = await sql.maybe<{ id: string; password_hash: string | null; role: string; status: string; failed_login_count: number; locked_until: Date | null; mfa_secret: string | null; mfa_enabled_at: Date | null }>(
+    const result = await ctx.db.tx(async (sql): Promise<AuthSession | 'bad_credentials' | 'bad_code'> => {
+      const user = await sql.maybe<{ id: string; password_hash: string | null; role: string; status: string; failed_login_count: number; locked_until: Date | null; mfa_secret: string | null; mfa_enabled_at: Date | null; mfa_last_step: string | null }>(
         `SELECT * FROM users WHERE email=$1 FOR UPDATE`,
         [input.email],
       );
-      if (user?.locked_until && user.locked_until.getTime() > Date.now()) {
-        throw new AppError(429, 'ACCOUNT_LOCKED', 'Too many failed attempts. Try again in a few minutes or reset your password.');
-      }
-      const ok = await verifyPassword(input.password, user?.password_hash ?? null);
-      if (!user || !ok) {
+      // Failures are RETURNED (not thrown) so the failed-attempt counter is committed.
+      const fail = async (kind: 'bad_credentials' | 'bad_code') => {
         if (user) {
           const n = user.failed_login_count + 1;
           await sql.exec(`UPDATE users SET failed_login_count=$2, locked_until=$3 WHERE id=$1`, [
@@ -131,9 +137,14 @@ export async function authRoutes(app: FastifyInstance) {
             n >= LOCKOUT_THRESHOLD ? new Date(Date.now() + 15 * 60_000) : null,
           ]);
         }
-        // Return (not throw) so the failed-attempt counter update is committed.
-        return null;
-      }
+        return kind;
+      };
+      // Always verify the password so a locked or unknown account takes the same time.
+      const ok = await verifyPassword(input.password, user?.password_hash ?? null);
+      // While locked, answer exactly as for a wrong password: the response must not reveal
+      // that the account exists.
+      if (user?.locked_until && user.locked_until.getTime() > Date.now()) return 'bad_credentials';
+      if (!user || !ok) return fail('bad_credentials');
       if (user.status === 'suspended' || user.status === 'deleted') {
         throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended. Contact support for help.');
       }
@@ -141,14 +152,20 @@ export async function authRoutes(app: FastifyInstance) {
       const staff = user.role === 'admin' || user.role === 'support';
       if (staff && user.mfa_enabled_at && user.mfa_secret) {
         if (!input.totp) throw new AppError(401, 'MFA_CODE_REQUIRED', 'Enter the 6-digit code from your authenticator app');
-        if (!verifyTotp(user.mfa_secret, input.totp)) throw new AppError(401, 'MFA_CODE_INVALID', 'That authenticator code is not correct');
+        const step = matchTotpStep(user.mfa_secret, input.totp);
+        // Wrong codes count towards the lockout, and a code that was already used is refused.
+        if (step === null || (user.mfa_last_step !== null && step <= Number(user.mfa_last_step))) return fail('bad_code');
+        await sql.exec(`UPDATE users SET mfa_last_step=$2 WHERE id=$1`, [user.id, step]);
         mfa = true;
       }
       await sql.exec(`UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1`, [user.id]);
       if (staff) await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.login', 'user', user.id, { mfa });
       return issueSession(ctx, sql, user.id, user.role, mfa ? new Date() : null, undefined, req.headers['user-agent']);
     });
-    if (!result) throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct');
+    if (result === 'bad_code') throw new AppError(401, 'MFA_CODE_INVALID', 'That authenticator code is not correct. Wait for a new code and try again.');
+    if (result === 'bad_credentials') {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct. After several failed attempts, sign-in pauses for 15 minutes.');
+    }
     return result;
   });
 

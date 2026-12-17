@@ -1,3 +1,4 @@
+import { uaePassFlow } from '@/auth/uaePassFlow';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -21,7 +22,8 @@ export function UaePassButton({ onError }: { onError: (message: string | null) =
     onError(null);
     setBusy(true);
     try {
-      const { url } = await api.post<{ url: string }>('/v1/auth/uaepass/start', { purpose: 'sign_in', channel: 'app' });
+      const { url, verifier } = await api.post<{ url: string; verifier: string }>('/v1/auth/uaepass/start', { purpose: 'sign_in', channel: 'app' });
+      await uaePassFlow.begin(verifier);
       await Linking.openURL(url);
     } catch (e) {
       onError(errorMessage(e));
