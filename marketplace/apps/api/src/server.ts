@@ -1,3 +1,4 @@
+import { NoIdentityCheck } from './providers/identity-check';
 import { NoLicenceCheck } from './providers/licence-check';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
@@ -80,6 +81,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     email: new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
     phone: new LogPhoneProvider(db.sql, log.info, cfg.NODE_ENV),
     licenceCheck: new NoLicenceCheck(),
+    identityCheck: new NoIdentityCheck(),
     push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
     signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),
     spell: new HunspellSpellChecker(),

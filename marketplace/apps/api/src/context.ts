@@ -1,3 +1,4 @@
+import type { IdentityCheckProvider } from './providers/identity-check';
 import type { Config } from './config';
 import type { Database } from './db';
 import type { TokenService } from './auth/tokens';
@@ -23,6 +24,7 @@ export interface AppContext {
   email: EmailProvider;
   phone: PhoneProvider;
   licenceCheck: LicenceCheckProvider;
+  identityCheck: IdentityCheckProvider;
   push: PushProvider;
   signer: UrlSigner;
   spell: SpellChecker;

@@ -6,7 +6,7 @@ import type { AuthUser } from '../context';
 import { audit } from '../lib/audit';
 import { AppError, badRequest, notFound } from '../lib/errors';
 import { iso } from '../lib/format';
-import { legalProfile, legalReviewView, submitBusinessLegal, submitCreatorLegal, tryAutoVerifyBusiness } from '../services/legal';
+import { legalProfile, legalReviewView, submitBusinessLegal, submitCreatorLegal, requestHumanReview, tryAutoVerifyBusiness, tryAutoVerifyCreator } from '../services/legal';
 import { notify } from '../services/notifications';
 import { privateFileUrl } from '../services/uploads';
 import { parse, requireRole, requireStaff, requireUser } from '../server';
@@ -38,6 +38,13 @@ export async function legalRoutes(app: FastifyInstance) {
     return legalProfile(ctx, sql, user);
   });
 
+  /** After an automatic rejection: ask a person on the team to look at it. */
+  app.post('/legal/request-review', async (req) => {
+    const user = requireRole(req, 'business', 'creator');
+    await requestHumanReview(ctx, user);
+    return legalProfile(ctx, sql, user);
+  });
+
   app.put('/creator/legal', async (req) => {
     const user = requireRole(req, 'creator');
     const input = parse(creatorLegalSchema, req.body);
@@ -45,6 +52,7 @@ export async function legalRoutes(app: FastifyInstance) {
       await submitCreatorLegal(ctx, tx, user, input);
       await audit(tx, act(req, user), 'creator.legal_submitted', 'creator_profile', user.creatorId);
     });
+    await tryAutoVerifyCreator(ctx, user.creatorId!);
     return legalProfile(ctx, sql, user);
   });
 

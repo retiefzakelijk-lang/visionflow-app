@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { LegalProfileDTO } from '@cm/shared';
-import { NoLicenceCheck, compareLicence, type LicenceCheckProvider, type LicenceLookupResult } from '../src/providers/licence-check';
+import { NoLicenceCheck, compareLicence, decideLicence, type LicenceCheckProvider, type LicenceLookupResult } from '../src/providers/licence-check';
 import { call, createBusiness, expectOk, setupApp, submitBusinessLegal } from './helpers';
 
 let app: FastifyInstance;
@@ -53,10 +53,31 @@ describe('automatic licence verification', () => {
     expect(await app.ctx.db.sql.maybe(`SELECT 1 FROM audit_logs WHERE action='business.auto_check.verified' AND actor_role='system'`)).toBeTruthy();
   });
 
-  it('leaves a mismatch, an unknown licence and a service error to staff, and never rejects', async () => {
-    for (const provider of [fake({ ...good, tradeName: 'Someone Else Trading' }), fake({ found: false, active: false, tradeName: null, expiresOn: null }), fake(new Error('down')), new NoLicenceCheck()]) {
+  it('rejects clear failures with feedback, and the business can ask for a person to review', async () => {
+    const { profile, business } = await run(fake({ ...good, tradeName: 'Someone Else Trading' }));
+    expect(profile.status).toBe('rejected');
+    expect(profile.reviewNote).toContain('does not match the name on the licence');
+    const notFound = await run(fake({ found: false, active: false, tradeName: null, expiresOn: null }));
+    expect(notFound.profile.status).toBe('rejected');
+    expect(notFound.profile.reviewNote).toContain('could not find this licence number');
+    const appeal = await expectOk(call<LegalProfileDTO>(app, 'POST', '/v1/legal/request-review', business.token, {}));
+    expect(appeal.status).toBe('pending');
+    // Nothing is left to review once it is pending, so a second request is refused.
+    expect((await call(app, 'POST', '/v1/legal/request-review', business.token, {})).status).toBe(409);
+  });
+
+  it('sends what it cannot judge to staff: no coverage, a service error, or no service', async () => {
+    for (const provider of [fake({ covered: false, found: false, active: false, tradeName: null, expiresOn: null }), fake(new Error('down')), new NoLicenceCheck()]) {
       const { profile } = await run(provider);
       expect(profile.status).toBe('pending');
     }
+  });
+});
+
+describe('decideLicence', () => {
+  it('approves, rejects or defers by rule', () => {
+    expect(decideLicence([]).decision).toBe('approve');
+    expect(decideLicence(['licence_expired', 'name_differs']).decision).toBe('reject');
+    expect(decideLicence(['licence_expired', 'lookup_unavailable']).decision).toBe('staff');
   });
 });

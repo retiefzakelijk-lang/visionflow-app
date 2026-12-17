@@ -11,9 +11,11 @@ import {
 import type { AppContext, AuthUser } from '../context';
 import type { Sql } from '../db';
 import { audit } from '../lib/audit';
-import { compareLicence } from '../providers/licence-check';
+import { decideIdentity } from '../providers/identity-check';
+import { compareLicence, decideLicence, type AutoDecision } from '../providers/licence-check';
 import { AppError, badRequest, conflict } from '../lib/errors';
 import { iso } from '../lib/format';
+import { notify } from './notifications';
 import { getSetting } from './settings';
 import { assertOwnedUploads } from './uploads';
 
@@ -198,18 +200,19 @@ export async function legalReviewView(ctx: AppContext, sql: Sql, userId: string,
 }
 
 /**
- * After a business submits its licence details: ask the licence lookup service, and verify the
- * business only when every field agrees. Any mismatch, missing coverage or service error leaves the
- * business in the staff queue with the reasons recorded. It never rejects.
+ * After a business submits its licence details: ask the licence lookup service and decide by rule.
+ * A full match verifies. A clear failure (not found, inactive, expired, wrong name or date) rejects
+ * with feedback the business can act on. Anything the service cannot judge goes to staff. The
+ * business can always ask for a person to review a rejection.
  */
-export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string): Promise<'verified' | 'staff'> {
+export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string): Promise<'verified' | 'rejected' | 'staff'> {
   if (!ctx.licenceCheck.available) return 'staff';
   const sql = ctx.db.sql;
   const b = await sql.one<{ owner_user_id: string; legal_name: string; trade_licence_number: string; licence_authority: string; licence_expires_on: Date | string }>(
     `SELECT owner_user_id, legal_name, trade_licence_number, licence_authority, licence_expires_on FROM business_profiles WHERE id=$1`,
     [businessId],
   );
-  const expiresOn = typeof b.licence_expires_on === 'string' ? b.licence_expires_on.slice(0, 10) : b.licence_expires_on.toISOString().slice(0, 10);
+  const expiresOn = day(b.licence_expires_on)!;
   let issues: string[];
   try {
     const found = await ctx.licenceCheck.lookup({ licenceNumber: b.trade_licence_number, authority: b.licence_authority });
@@ -217,20 +220,97 @@ export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string)
   } catch {
     issues = ['lookup_unavailable'];
   }
+  const { decision, feedback } = decideLicence(issues);
   const system = { id: null, role: 'system' };
-  if (issues.length) {
+  if (decision === 'staff') {
     await audit(sql, system, 'business.auto_check.needs_staff', 'business_profile', businessId, { provider: ctx.licenceCheck.name, issues });
     return 'staff';
   }
   await ctx.db.tx(async (tx) => {
-    // Only a still-pending submission is verified, so a staff decision made in the meantime stands.
+    // Only a still-pending submission is decided, so a staff decision made in the meantime stands.
     const moved = await tx.exec(
-      `UPDATE business_profiles SET status='active', verification_status='verified', review_note=NULL WHERE id=$1 AND verification_status='pending'`,
-      [businessId],
+      decision === 'approve'
+        ? `UPDATE business_profiles SET status='active', verification_status='verified', review_note=NULL WHERE id=$1 AND verification_status='pending'`
+        : `UPDATE business_profiles SET verification_status='rejected', review_note=$2 WHERE id=$1 AND verification_status='pending'`,
+      decision === 'approve' ? [businessId] : [businessId, feedback.join(' ')],
     );
     if (!moved) return;
-    await tx.exec(`UPDATE verification_documents SET status='accepted' WHERE user_id=$1 AND kind IN ('trade_licence','signatory_id','vat_certificate') AND status='pending'`, [b.owner_user_id]);
-    await audit(tx, system, 'business.auto_check.verified', 'business_profile', businessId, { provider: ctx.licenceCheck.name });
+    await tx.exec(
+      `UPDATE verification_documents SET status=$2 WHERE user_id=$1 AND kind IN ('trade_licence','signatory_id','vat_certificate') AND status='pending'`,
+      [b.owner_user_id, decision === 'approve' ? 'accepted' : 'rejected'],
+    );
+    await notify(ctx, tx, b.owner_user_id, 'legal_reviewed', {});
+    await audit(tx, system, `business.auto_check.${decision === 'approve' ? 'verified' : 'rejected'}`, 'business_profile', businessId, { provider: ctx.licenceCheck.name, issues });
   });
-  return 'verified';
+  return decision === 'approve' ? 'verified' : 'rejected';
+}
+
+/**
+ * After a creator submits identity details. UAE PASS at a verified level is accepted directly. A
+ * document check runs through the identity service when one is connected. Clear failures are
+ * rejected with feedback, unclear results go to staff.
+ */
+export async function tryAutoVerifyCreator(ctx: AppContext, creatorId: string): Promise<'verified' | 'rejected' | 'staff'> {
+  const sql = ctx.db.sql;
+  const c = await sql.one<{ user_id: string; legal_name: string; date_of_birth: Date | string; id_type: string }>(
+    `SELECT user_id, legal_name, date_of_birth, id_type FROM creator_profiles WHERE id=$1`,
+    [creatorId],
+  );
+  const compliance = await getSetting(sql, 'compliance');
+  const system = { id: null, role: 'system' };
+  let decision: AutoDecision['decision'] = 'staff';
+  let feedback: string[] = [];
+  let source = 'none';
+  if (c.id_type === 'uae_pass') {
+    const link = await uaePassLink(ctx, sql, c.user_id);
+    if (link.verified) {
+      decision = 'approve';
+      source = 'uae_pass';
+    }
+  } else if (ctx.identityCheck.available) {
+    source = ctx.identityCheck.name;
+    const doc = await sql.maybe<{ upload_id: string }>(`SELECT upload_id FROM verification_documents WHERE user_id=$1 AND kind='identity' ORDER BY created_at DESC LIMIT 1`, [c.user_id]);
+    try {
+      const result = await ctx.identityCheck.check({ userId: c.user_id, idUploadId: doc?.upload_id ?? null });
+      ({ decision, feedback } = decideIdentity({ legalName: c.legal_name, dateOfBirth: day(c.date_of_birth)!, minimumAge: compliance.minimumCreatorAge }, result));
+    } catch {
+      decision = 'staff';
+    }
+  }
+  if (decision === 'staff') {
+    await audit(sql, system, 'creator.auto_check.needs_staff', 'creator_profile', creatorId, { source });
+    return 'staff';
+  }
+  await ctx.db.tx(async (tx) => {
+    const moved = await tx.exec(
+      `UPDATE creator_profiles SET identity_status=$2, identity_review_note=$3, identity_reviewed_at=now() WHERE id=$1 AND identity_status='pending'`,
+      [creatorId, decision === 'approve' ? 'verified' : 'rejected', decision === 'approve' ? null : feedback.join(' ')],
+    );
+    if (!moved) return;
+    await tx.exec(`UPDATE verification_documents SET status=$2 WHERE user_id=$1 AND kind IN ('identity','freelance_licence') AND status='pending'`, [c.user_id, decision === 'approve' ? 'accepted' : 'rejected']);
+    await notify(ctx, tx, c.user_id, 'legal_reviewed', {});
+    await audit(tx, system, `creator.auto_check.${decision === 'approve' ? 'verified' : 'rejected'}`, 'creator_profile', creatorId, { source });
+  });
+  return decision === 'approve' ? 'verified' : 'rejected';
+}
+
+/** A rejected person can ask for a human to look at the decision instead of resubmitting. */
+export async function requestHumanReview(ctx: AppContext, user: AuthUser): Promise<void> {
+  const sql = ctx.db.sql;
+  const system = { id: user.id, role: user.role };
+  if (user.role === 'business' && user.businessId) {
+    const moved = await sql.exec(
+      `UPDATE business_profiles SET verification_status='pending', review_note='The business asked for a person to review the automatic decision.' WHERE id=$1 AND verification_status='rejected'`,
+      [user.businessId],
+    );
+    if (!moved) throw conflict('NOTHING_TO_REVIEW', 'There is no rejected check to review');
+    await audit(sql, system, 'business.review_requested', 'business_profile', user.businessId);
+  } else if (user.role === 'creator' && user.creatorId) {
+    const moved = await sql.exec(
+      `UPDATE creator_profiles SET identity_status='pending', identity_review_note='The creator asked for a person to review the automatic decision.' WHERE id=$1 AND identity_status='rejected'`,
+      [user.creatorId],
+    );
+    if (!moved) throw conflict('NOTHING_TO_REVIEW', 'There is no rejected check to review');
+    await audit(sql, system, 'creator.review_requested', 'creator_profile', user.creatorId);
+  }
 }
