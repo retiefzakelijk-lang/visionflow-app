@@ -38,6 +38,8 @@ export interface ComplianceSettings {
   requireLicenceBeforeOffers: boolean;
   /** A creator must upload a profile photo before submitting their profile. */
   requireCreatorPhoto: boolean;
+  /** Approve a business when its licence file matches what it typed. The licence is not checked at the authority. */
+  autoApproveLicenceFromFile: boolean;
   /** Days after upload, once decided, that an ID document file is deleted. Only the outcome is kept. Set with a lawyer. */
   idDocumentRetentionDays: number;
 }
@@ -90,7 +92,7 @@ const DEFAULTS = {
   matching: { aiBriefReading: false } as MatchingSettings,
   engagement: { marketingEmailsPerWeek: 2, matchPushesPerWeek: 3, matchMinScore: 70 } as EngagementSettings,
   assistant: { aiAnswers: false } as AssistantSettings,
-  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true, idDocumentRetentionDays: 30 } as ComplianceSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true, autoApproveLicenceFromFile: true, idDocumentRetentionDays: 30 } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
 

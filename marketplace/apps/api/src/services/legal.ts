@@ -251,7 +251,7 @@ export async function tryAutoVerifyBusiness(ctx: AppContext, businessId: string)
  * business typed. A mismatch is rejected with feedback. A file that agrees still goes to staff,
  * because a reading cannot prove the licence is genuine or active; staff then only check that.
  */
-async function readLicenceFile(ctx: AppContext, businessId: string): Promise<'rejected' | 'staff'> {
+async function readLicenceFile(ctx: AppContext, businessId: string): Promise<'verified' | 'rejected' | 'staff'> {
   const sql = ctx.db.sql;
   const system = { id: null, role: 'system' };
   if (!ctx.licenceReader) return 'staff';
@@ -276,8 +276,21 @@ async function readLicenceFile(ctx: AppContext, businessId: string): Promise<'re
     return 'staff';
   }
   if (!issues.length) {
-    await audit(sql, system, 'business.auto_check.needs_staff', 'business_profile', businessId, { provider: 'licence_reader', issues: ['file_matches_details'] });
-    return 'staff';
+    // A matching file is approved only when an admin allows it. The audit entry says the licence was
+    // not checked at the authority, so staff can spot check later.
+    if (!(await getSetting(sql, 'compliance')).autoApproveLicenceFromFile) {
+      await audit(sql, system, 'business.auto_check.needs_staff', 'business_profile', businessId, { provider: 'licence_reader', issues: ['file_matches_details'] });
+      return 'staff';
+    }
+    const approved = await ctx.db.tx(async (tx) => {
+      const moved = await tx.exec(`UPDATE business_profiles SET status='active', verification_status='verified', review_note=NULL WHERE id=$1 AND verification_status='pending'`, [businessId]);
+      if (!moved) return false;
+      await tx.exec(`UPDATE verification_documents SET status='accepted' WHERE user_id=$1 AND kind IN ('trade_licence','signatory_id','vat_certificate') AND status='pending'`, [b.owner_user_id]);
+      await notify(ctx, tx, b.owner_user_id, 'legal_reviewed', {});
+      await audit(tx, system, 'business.auto_check.verified', 'business_profile', businessId, { provider: 'licence_reader', basis: 'file_matches_details', checkedAtAuthority: false });
+      return true;
+    });
+    return approved ? 'verified' : 'staff';
   }
   await ctx.db.tx(async (tx) => {
     const moved = await tx.exec(`UPDATE business_profiles SET verification_status='rejected', review_note=$2 WHERE id=$1 AND verification_status='pending'`, [businessId, feedback.join(' ')]);

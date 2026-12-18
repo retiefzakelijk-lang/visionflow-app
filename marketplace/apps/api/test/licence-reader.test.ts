@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { LegalProfileDTO } from '@cm/shared';
 import { ClaudeLicenceReader, compareDocument, type LicenceRead } from '../src/providers/licence-reader';
-import { call, createBusiness, expectOk, setupApp, submitBusinessLegal } from './helpers';
+import { createBusiness, expectOk, setupApp, submitBusinessLegal } from './helpers';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -46,8 +45,13 @@ describe('licence file reading', () => {
     ctx.licenceReader = { configured: true, read: async () => read() };
     const ok = await createBusiness(app, { legal: 'none' });
     const pending = await expectOk(submitBusinessLegal(app, ok.token, { tradeLicenceNumber: 'TL-1234', legalName: 'Test Trading LLC', licenceExpiresOn: future }));
-    expect(pending.status).toBe('pending');
-    expect((await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', ok.token))).status).toBe('pending');
+    expect(pending.status).toBe('verified');
+    // With the switch off, the same matching file waits for staff.
+    await app.ctx.db.sql.exec(`INSERT INTO platform_settings (key, value) SELECT 'compliance', value || '{"autoApproveLicenceFromFile":false}' FROM (SELECT '{}'::jsonb AS value) x ON CONFLICT (key) DO UPDATE SET value = platform_settings.value || '{"autoApproveLicenceFromFile":false}'`);
+    const waiting = await createBusiness(app, { legal: 'none' });
+    const held = await expectOk(submitBusinessLegal(app, waiting.token, { tradeLicenceNumber: 'TL-1234', legalName: 'Test Trading LLC', licenceExpiresOn: future }));
+    expect(held.status).toBe('pending');
+    await app.ctx.db.sql.exec(`UPDATE platform_settings SET value = value || '{"autoApproveLicenceFromFile":true}' WHERE key='compliance'`);
     ctx.licenceReader = null;
   });
 });
