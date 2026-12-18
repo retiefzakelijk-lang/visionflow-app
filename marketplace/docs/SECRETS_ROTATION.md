@@ -27,6 +27,9 @@ Never into chat, email, a ticket, a screenshot, the repository, the phone app or
 | `DATABASE_URL` password | Database access | Full data access | Change in the database and the secret store, then restart |
 | `UAEPASS_CLIENT_SECRET` | UAE PASS sign-in | Someone can impersonate the app to UAE PASS | Ask the UAE PASS onboarding team to reissue |
 | `RESEND_API_KEY` | Sending sign-up codes and notification email | Someone can send email as our domain | Create a new key in Resend, update the secret store, restart, delete the old key |
+| `ANTHROPIC_API_KEY` | Reading uploaded trade licences, and the optional AI helpers | Someone can spend our balance and read what we send for reading | Create a new key in the Claude Console, update the secret store, restart, delete the old key |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Text and WhatsApp codes (later) | Someone can send messages at our cost | Rotate the auth token in the Twilio console, update the secret store, restart |
+| `DIDIT_WEBHOOK_SECRET` | Checking that ID check results really come from Didit | Someone could fake a result | Rotate in Didit, update the secret store, restart |
 | `DIDIT_API_KEY` | ID and face checks (planned) | Someone can start checks on our account and read results | Create a new key in Didit, update the secret store, restart, delete the old key |
 | Payment provider keys and webhook secret | Payments | Forged payments or paid refunds | Roll in the provider dashboard, update the secret store, restart |
 | Messaging provider key (SMS, WhatsApp) | Sending codes | Abuse and cost | Roll in the dashboard, update, restart |
