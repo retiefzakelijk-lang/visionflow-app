@@ -137,12 +137,13 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
 - `terms_acceptances`: one row per accepted document (`terms`, `privacy`, `creator_rules`, `business_rules`, `payment_terms`) with version, context (`signup`, `payment`, `update`), deal id, IP and time.
 - `platform_settings`: new compliance flags (`requirePhoneVerification`, `requireLicenceBeforeOffers`, `requireCreatorPhoto`), legal company details (`companyName`, `companyAddress`, `governingLaw`, `disputeCourts`, `reviewedByLawyer`) and `brand.social` links.
 
-### Migrations 0013 to 0016
+### Migrations 0013 to 0017
 
 - 0013: sets `compliance.requirePhoneVerification` to false (email only at launch).
 - 0014 `identity_sessions`: one row per hosted ID check session (Didit), keyed by the provider session id, with the outcome. No images are kept here.
 - 0015: `uploads.status` allows `deleted` and `uploads.deleted_at` is added. ID document files are deleted after `compliance.idDocumentRetentionDays`; the decision stays on the profile.
 - 0016: `marketing_sends` and `match_pushes` record what was sent so weekly limits and repeats are enforced; adds the `perfect_match` notification template. Limits live in the `engagement` setting.
+- 0017: product name is now Zinfluence. Only replaces the old default brand name, a name an admin set is kept.
 
 ## Integrity guarantees enforced in the database
 

@@ -8,7 +8,7 @@
 **Primary currency:** AED  
 **Initial languages:** English first; architecture must be Arabic-ready (RTL)  
 **Platforms:** iOS and Android customer app; responsive web admin console  
-**Working product name:** Use `Creator Marketplace` as a temporary name. Keep the brand name, logo, colors, support details and legal copy configurable. Do not invent a final brand identity.
+**Working product name:** Product name: `Zinfluence`. Keep the brand name, logo, colors, support details and legal copy configurable. Do not invent a final brand identity.
 
 ---
 

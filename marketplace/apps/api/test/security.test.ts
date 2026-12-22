@@ -174,7 +174,7 @@ describe('production start-up checks', () => {
     PAYMENT_PROVIDER: 'none',
     EMAIL_DRIVER: 'resend',
     RESEND_API_KEY: 'test-key-not-real',
-    EMAIL_FROM: 'Creator Marketplace <no-reply@example.com>',
+    EMAIL_FROM: 'Zinfluence <no-reply@example.com>',
   };
   it('starts with real settings', () => {
     expect(loadConfig(good).NODE_ENV).toBe('production');

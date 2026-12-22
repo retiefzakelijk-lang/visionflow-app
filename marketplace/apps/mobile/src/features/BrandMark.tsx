@@ -5,13 +5,13 @@ import { colors, radius, space } from '@/theme';
 /** Placeholder wordmark (spec §5.1: starting tokens, not a finished logo). */
 export function BrandMark({ inverse }: { inverse?: boolean }) {
   return (
-    <View style={styles.row} accessibilityRole="header" accessibilityLabel="Creator Marketplace">
+    <View style={styles.row} accessibilityRole="header" accessibilityLabel="Zinfluence">
       <View style={[styles.mark, inverse && { backgroundColor: colors.surface }]}>
         <View style={[styles.dot, { backgroundColor: colors.coral500 }]} />
         <View style={[styles.bar, { backgroundColor: inverse ? colors.navy900 : colors.surface }]} />
       </View>
       <Text variant="bodyStrong" color={inverse ? colors.textInverse : colors.navy900}>
-        Creator Marketplace
+        Zinfluence
       </Text>
     </View>
   );

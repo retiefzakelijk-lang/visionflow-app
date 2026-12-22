@@ -1,4 +1,4 @@
-# Creator Marketplace
+# Zinfluence
 
 A UAE-first marketplace where businesses find, book and pay content creators, and creators
 deliver, get approved and get paid. All prices are in AED. The product is English-first and

@@ -23,7 +23,7 @@ const MESSAGES: Record<string, string> = {
 };
 
 /**
- * Landing screen for the redirect back from UAE PASS (creatormarketplace://uaepass?ticket=…).
+ * Landing screen for the redirect back from UAE PASS (zinfluence://uaepass?ticket=…).
  * The ticket is exchanged with the server; nothing in the link itself is trusted as a sign-in.
  */
 export default function UaePassReturn() {

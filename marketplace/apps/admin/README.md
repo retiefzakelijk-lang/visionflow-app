@@ -1,6 +1,6 @@
 # @cm/admin — operations console
 
-Next.js 15 (App Router) + React 19 + Tailwind v4 web console for Creator Marketplace staff.
+Next.js 15 (App Router) + React 19 + Tailwind v4 web console for Zinfluence staff.
 
 ## Run
 

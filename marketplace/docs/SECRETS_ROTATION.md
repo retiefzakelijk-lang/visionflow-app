@@ -29,6 +29,7 @@ Never into chat, email, a ticket, a screenshot, the repository, the phone app or
 | `RESEND_API_KEY` | Sending sign-up codes and notification email | Someone can send email as our domain | Create a new key in Resend, update the secret store, restart, delete the old key |
 | `ANTHROPIC_API_KEY` | Reading uploaded trade licences, and the optional AI helpers | Someone can spend our balance and read what we send for reading | Create a new key in the Claude Console, update the secret store, restart, delete the old key |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Text and WhatsApp codes (later) | Someone can send messages at our cost | Rotate the auth token in the Twilio console, update the secret store, restart |
+| `ERROR_WEBHOOK_URL` | Receives scrubbed error reports | Someone can read error reports or post fake ones | Create a new webhook at the receiving service, update the secret store, restart, delete the old one |
 | `DIDIT_WEBHOOK_SECRET` | Checking that ID check results really come from Didit | Someone could fake a result | Rotate in Didit, update the secret store, restart |
 | `DIDIT_API_KEY` | ID and face checks (planned) | Someone can start checks on our account and read results | Create a new key in Didit, update the secret store, restart, delete the old key |
 | Payment provider keys and webhook secret | Payments | Forged payments or paid refunds | Roll in the provider dashboard, update the secret store, restart |

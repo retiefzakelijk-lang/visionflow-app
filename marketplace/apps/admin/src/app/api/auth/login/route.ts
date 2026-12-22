@@ -52,7 +52,7 @@ export async function POST(req: Request) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ refreshToken: body.refreshToken }),
     }).catch(() => undefined);
-    return fail(403, 'NOT_STAFF', 'This console is for Creator Marketplace staff accounts only.');
+    return fail(403, 'NOT_STAFF', 'This console is for Zinfluence staff accounts only.');
   }
 
   const out = NextResponse.json({ ok: true, fullName: body.user.fullName, mfaEnabled: body.user.mfaEnabled });

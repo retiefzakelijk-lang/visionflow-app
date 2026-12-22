@@ -23,7 +23,7 @@ export const DEMO_ENV = {
   RATE_LIMIT_MAX: '100000',
   AUTH_RATE_LIMIT_MAX: '100000',
   ROUTE_RATE_LIMIT_SCALE: '1000',
-  APP_RETURN_URL: 'creatormarketplace://checkout/return',
+  APP_RETURN_URL: 'zinfluence://checkout/return',
 } as const;
 
 /**

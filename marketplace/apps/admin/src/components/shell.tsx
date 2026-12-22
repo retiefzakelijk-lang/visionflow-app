@@ -154,7 +154,7 @@ function Brand() {
         <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-coral-500" />
       </span>
       <div className="leading-tight">
-        <p className="text-[13px] font-semibold text-navy-900">Creator Marketplace</p>
+        <p className="text-[13px] font-semibold text-navy-900">Zinfluence</p>
         <p className="text-[11.5px] text-muted">Operations console</p>
       </div>
     </div>

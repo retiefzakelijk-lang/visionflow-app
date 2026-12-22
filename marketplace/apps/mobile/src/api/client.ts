@@ -1,5 +1,5 @@
 /**
- * Fetch wrapper for the Creator Marketplace API.
+ * Fetch wrapper for the Zinfluence API.
  * - Adds the bearer access token.
  * - On 401, refreshes ONCE via POST /v1/auth/refresh (single-flight, because refresh tokens
  *   rotate and re-using a rotated token revokes the whole session family), then retries.

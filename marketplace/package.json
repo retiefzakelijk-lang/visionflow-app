@@ -2,7 +2,7 @@
   "name": "creator-marketplace",
   "private": true,
   "version": "0.1.0",
-  "description": "Creator Marketplace \u2014 UAE-first influencer-to-business marketplace (monorepo)",
+  "description": "Zinfluence \u2014 UAE-first influencer-to-business marketplace (monorepo)",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=20"

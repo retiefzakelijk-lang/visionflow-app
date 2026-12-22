@@ -6,7 +6,7 @@ import { Text } from '@/components';
 import { colors, space } from '@/theme';
 
 /**
- * Deep-link target for creatormarketplace://checkout/return?dealId=…&paymentId=…
+ * Deep-link target for zinfluence://checkout/return?dealId=…&paymentId=…
  * It only hands over to the checkout screen, which asks the SERVER for the payment status.
  */
 export default function CheckoutReturn() {

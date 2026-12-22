@@ -25,7 +25,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             CM
             <span className="absolute -end-0.5 -top-0.5 size-3 rounded-full border-2 border-navy-900 bg-coral-500" />
           </span>
-          <span className="text-[15px] font-semibold">Creator Marketplace</span>
+          <span className="text-[15px] font-semibold">Zinfluence</span>
         </div>
         <div className="max-w-md">
           <p className="text-[28px] font-semibold leading-tight">Operations console</p>

@@ -1,4 +1,4 @@
-# CLAUDE.md — working on Creator Marketplace
+# CLAUDE.md — working on Zinfluence
 
 UAE-first influencer-to-business marketplace. The pnpm monorepo lives in `marketplace/`. The
 repository root holds an unrelated older app (VisionFlow), so do not touch it when working here.

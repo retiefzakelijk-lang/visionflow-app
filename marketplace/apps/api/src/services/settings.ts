@@ -79,7 +79,7 @@ const DEFAULTS = {
     platformPreReviewRequired: false,
     offerExpiryHours: 72,
   } as ReviewWorkflowSettings,
-  brand: { name: 'Creator Marketplace', supportEmail: 'support@example.com', primaryColor: '#102B46', accentColor: '#FF6B52', social: { website: '', instagram: '', tiktok: '', whatsapp: '', x: '' } } as BrandSettings,
+  brand: { name: 'Zinfluence', supportEmail: 'support@example.com', primaryColor: '#102B46', accentColor: '#FF6B52', social: { website: '', instagram: '', tiktok: '', whatsapp: '', x: '' } } as BrandSettings,
   legal: {
     termsUrl: 'https://example.com/terms',
     privacyUrl: 'https://example.com/privacy',

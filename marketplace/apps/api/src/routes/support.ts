@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { supportReplySchema, supportTicketSchema, type HelpArticleDTO, type NotificationDTO, type SupportTicketDTO } from '@cm/shared';
+import { reportError } from '../lib/error-report';
 import { notFound } from '../lib/errors';
 import { iso } from '../lib/format';
 import { loadDealForUser } from '../services/deals';
@@ -9,6 +10,16 @@ import { parse, requireUser } from '../server';
 export async function supportRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
   const idParam = z.object({ id: z.string().uuid() });
+
+  // Crash reports from the app. Anonymous on purpose (a crash can happen before sign in), tiny, rate limited and scrubbed.
+  app.post('/client-errors', { bodyLimit: 8 * 1024, config: { rateLimit: { max: ctx.cfg.AUTH_RATE_LIMIT_MAX, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const b = parse(
+      z.object({ message: z.string().max(1000), stack: z.string().max(6000).optional(), screen: z.string().max(200).optional(), appVersion: z.string().max(30).optional(), platform: z.string().max(20).optional() }).strict(),
+      req.body,
+    );
+    reportError(ctx.cfg, req.log, { source: 'mobile', name: 'ClientError', message: b.message, stack: b.stack, where: b.screen, appVersion: b.appVersion, platform: b.platform, requestId: String(req.id) });
+    return reply.status(204).send();
+  });
 
   app.get('/help/articles', async (req) => {
     const q = z.object({ q: z.string().max(80).optional(), category: z.string().max(40).optional() }).parse(req.query);

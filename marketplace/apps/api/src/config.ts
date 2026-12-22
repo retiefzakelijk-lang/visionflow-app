@@ -23,18 +23,18 @@ const schema = z.object({
   STORAGE_SIGNING_SECRET: z.string().min(16),
   PAYMENT_PROVIDER: z.enum(['mock', 'none']).default('mock'),
   MOCK_PAYMENT_WEBHOOK_SECRET: z.string().min(16).optional(),
-  APP_RETURN_URL: z.string().default('creatormarketplace://checkout/return'),
+  APP_RETURN_URL: z.string().default('zinfluence://checkout/return'),
   EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
   /** Server secret. Only ever set in the host's secret store, never in a file in the repository. */
   RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
-  /** Sender address on a domain verified with the email provider, for example "Creator Marketplace <no-reply@example.com>". */
+  /** Sender address on a domain verified with the email provider, for example "Zinfluence <no-reply@example.com>". */
   EMAIL_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
   /** Didit hosted ID check. Set all three or none. Server secrets, only in the host's secret store. */
   DIDIT_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
   DIDIT_WORKFLOW_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
   DIDIT_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
   /** Where Didit sends the person after the check, so the app can reopen. */
-  DIDIT_RETURN_URL: z.string().default('creatormarketplace://legal'),
+  DIDIT_RETURN_URL: z.string().default('zinfluence://legal'),
   PHONE_DRIVER: z.enum(['log', 'twilio']).default('log'),
   /** Twilio credentials: server secrets, only in the host's secret store. */
   TWILIO_ACCOUNT_SID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
@@ -55,6 +55,8 @@ const schema = z.object({
   ROUTE_RATE_LIMIT_SCALE: z.coerce.number().min(1).default(1),
   /** Per-IP limit for sign-in, registration and code endpoints. */
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
+  /** Optional https endpoint that receives scrubbed error reports (monitoring service or chat webhook). */
+  ERROR_WEBHOOK_URL: z.string().url().startsWith('https://').optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).optional(),
   /** Optional, server only. Enables AI advisory notes for reviewers when the admin also turns them on. */
   ANTHROPIC_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
@@ -68,7 +70,7 @@ const schema = z.object({
   /** Must match the redirect URL registered with UAE PASS. Defaults to PUBLIC_API_URL + /v1/auth/uaepass/callback. */
   UAEPASS_REDIRECT_URI: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
   /** Where the browser is sent after the callback so the app can finish sign-in. */
-  UAEPASS_APP_RETURN_URL: z.string().default('creatormarketplace://uaepass'),
+  UAEPASS_APP_RETURN_URL: z.string().default('zinfluence://uaepass'),
   RUN_JOBS: z
     .enum(['true', 'false'])
     .default('true')

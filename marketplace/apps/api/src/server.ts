@@ -27,6 +27,7 @@ import { ClaudeBriefReader, NotConfiguredBriefReader } from './providers/brief-r
 import { ClaudeContentAdvisor, HunspellSpellChecker, NotConfiguredAdvisor } from './providers/content-review';
 import { AppError, forbidden, unauthorized } from './lib/errors';
 import type { AppContext, AuthUser } from './context';
+import { reportError } from './lib/error-report';
 import { registerRoutes } from './routes';
 import { startJobs } from './jobs';
 
@@ -203,6 +204,7 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
     }
     req.log.error(err);
     if (cfg.NODE_ENV === 'test') console.error(err);
+    reportError(cfg, req.log, { source: 'api', name: (err as Error).name, message: e.message, stack: (err as Error).stack, where: `${req.method} ${req.routeOptions?.url ?? 'unknown'}`, requestId: String(req.id) });
     return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.' } });
   });
 

@@ -1,4 +1,4 @@
-# Creator Marketplace — mobile app
+# Zinfluence — mobile app
 
 The customer app for businesses and creators. It runs on iOS, Android and the web. It is built with Expo SDK 54, Expo Router v6, React Native 0.81, TanStack Query v5 and react-hook-form with zod (schemas come from `@cm/shared`).
 
@@ -88,7 +88,7 @@ src/theme/            design tokens (colours, spacing, type, radii)
   - `agreeToTerms: true`;
   - a random `idempotencyKey`.
 - **Opening hosted checkout:**
-  - Native uses `WebBrowser.openAuthSessionAsync(checkoutUrl, creatormarketplace://checkout/return…)`.
+  - Native uses `WebBrowser.openAuthSessionAsync(checkoutUrl, zinfluence://checkout/return…)`.
   - Web uses `openBrowserAsync`.
 - **Return handling** (`src/features/checkout/usePaymentConfirmation.ts`): the redirect itself is never treated as success.
   1. Call `POST /v1/payments/:id/return`.
@@ -96,11 +96,11 @@ src/theme/            design tokens (colours, spacing, type, radii)
   3. Show success only when the deal reaches `payment_funded` or later.
   4. A failed or cancelled payment gets its own screen with a retry.
   5. If polling times out, the app says so and offers to check again.
-- **Deep links:** `creatormarketplace://checkout/return?dealId=…&paymentId=…` routes to `app/checkout/return.tsx`, which forwards to the deal's checkout screen. That screen then runs the same confirmation.
+- **Deep links:** `zinfluence://checkout/return?dealId=…&paymentId=…` routes to `app/checkout/return.tsx`, which forwards to the deal's checkout screen. That screen then runs the same confirmation.
 - **Creator payout setup:**
   1. `POST /v1/creator/payout-onboarding` returns a provider URL.
   2. The app opens it in the system browser.
-  3. `creatormarketplace://payout/return` brings the creator back to `/onboarding/payout`, which refreshes the account status.
+  3. `zinfluence://payout/return` brings the creator back to `/onboarding/payout`, which refreshes the account status.
 - **Sandbox:** when `/v1/config` reports `paymentMode: "sandbox"`, checkout and deal screens show "Sandbox payment — no real money moves".
 
 ## Trust labels

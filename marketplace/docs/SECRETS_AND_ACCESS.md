@@ -1,6 +1,6 @@
 # Logins, keys and secrets
 
-Everything needed to run Creator Marketplace, where each item comes from and where it goes.
+Everything needed to run Zinfluence, where each item comes from and where it goes.
 
 **No real secret is written in this file or anywhere in the repository, and none should ever
 be.** Real values live in two places only: the hosting provider's secret store (for the

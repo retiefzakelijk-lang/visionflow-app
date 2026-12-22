@@ -1,0 +1,95 @@
+import type { AppContext, AuthUser } from '../context';
+import { audit } from '../lib/audit';
+import { AppError } from '../lib/errors';
+import { verifyPassword } from '../auth/password';
+
+/** Deal states in which no money or work is still open for either side. */
+const FINISHED_DEAL_STATUSES = ['draft', 'completed', 'cancelled', 'expired', 'refunded'];
+
+export type DeleteAccountInput = { password?: string; confirm: string };
+
+/**
+ * Self service account deletion. Personal details are erased or anonymised right away. Records the
+ * law requires us to keep (payments, ledger, deal history, audit log, verification results) stay,
+ * attached to an account that no longer has a name, email or sign in. Refused while money or work is open.
+ */
+export async function deleteAccount(ctx: AppContext, user: AuthUser, ip: string | undefined, input: DeleteAccountInput): Promise<void> {
+  if (user.role !== 'business' && user.role !== 'creator') {
+    throw new AppError(403, 'STAFF_ACCOUNT', 'Staff accounts are closed by an administrator.');
+  }
+  if (input.confirm !== 'DELETE') throw new AppError(400, 'CONFIRM_REQUIRED', 'Type DELETE to confirm.');
+
+  const row = await ctx.db.sql.one<{ password_hash: string | null; status: string }>(
+    `SELECT password_hash, status FROM users WHERE id=$1`,
+    [user.id],
+  );
+  if (row.status === 'deleted') throw new AppError(409, 'ALREADY_DELETED', 'This account is already deleted.');
+  if (row.password_hash) {
+    const ok = await verifyPassword(input.password ?? '', row.password_hash);
+    if (!ok) throw new AppError(403, 'PASSWORD_INVALID', 'The password is not correct.');
+  }
+
+  const own = await ctx.db.sql.one<{ business_id: string | null; creator_id: string | null }>(
+    `SELECT (SELECT id FROM business_profiles WHERE owner_user_id=$1) AS business_id,
+            (SELECT id FROM creator_profiles WHERE user_id=$1) AS creator_id`,
+    [user.id],
+  );
+  const profileIds = [own.business_id, own.creator_id].filter((x): x is string => !!x);
+  if (profileIds.length) {
+    const open = await ctx.db.sql.maybe(
+      `SELECT 1 FROM deals WHERE (business_id = ANY($1::uuid[]) OR creator_id = ANY($1::uuid[]))
+          AND status <> ALL($2::text[]) LIMIT 1`,
+      [profileIds, FINISHED_DEAL_STATUSES],
+    );
+    const openPayout = own.creator_id
+      ? await ctx.db.sql.maybe(`SELECT 1 FROM payouts WHERE creator_id=$1 AND status IN ('pending','processing') LIMIT 1`, [own.creator_id])
+      : null;
+    if (open || openPayout) {
+      throw new AppError(409, 'ACCOUNT_HAS_OPEN_WORK', 'You still have deals or payouts in progress. Finish or cancel them first, then delete your account.');
+    }
+  }
+
+  const docs = await ctx.db.sql.many<{ upload_id: string; storage_key: string }>(
+    `SELECT u.id AS upload_id, u.storage_key FROM verification_documents d JOIN uploads u ON u.id=d.upload_id
+      WHERE d.user_id=$1 AND d.kind IN ('identity','signatory_id') AND u.status='uploaded'`,
+    [user.id],
+  );
+
+  await ctx.db.tx(async (sql) => {
+    await sql.exec(
+      `UPDATE users SET email = 'deleted-' || id || '@deleted.invalid', full_name='Deleted user', phone=NULL,
+              password_hash=NULL, auth_provider_id=NULL, mfa_secret=NULL, mfa_enabled_at=NULL, marketing_consent=false,
+              status='deleted', deletion_requested_at=COALESCE(deletion_requested_at, now()), token_version=token_version+1
+        WHERE id=$1`,
+      [user.id],
+    );
+    await sql.exec(`DELETE FROM refresh_tokens WHERE user_id=$1`, [user.id]);
+    await sql.exec(`DELETE FROM push_tokens WHERE user_id=$1`, [user.id]);
+    await sql.exec(`DELETE FROM verification_codes WHERE user_id=$1`, [user.id]);
+    await sql.exec(`DELETE FROM assistant_messages WHERE user_id=$1`, [user.id]);
+    await sql.exec(`DELETE FROM notification_preferences WHERE user_id=$1`, [user.id]);
+    if (own.business_id) {
+      await sql.exec(
+        `UPDATE business_profiles SET business_name='Deleted business', description=NULL, website_url=NULL, instagram_handle=NULL,
+                tiktok_handle=NULL, business_email=NULL, business_phone=NULL, logo_upload_id=NULL, marketing_goal=NULL,
+                legal_name=NULL, signatory_name=NULL, status='suspended', review_note='Account deleted by the owner'
+          WHERE id=$1`,
+        [own.business_id],
+      );
+    }
+    if (own.creator_id) {
+      await sql.exec(`DELETE FROM social_accounts WHERE creator_id=$1`, [own.creator_id]);
+      await sql.exec(
+        `UPDATE creator_profiles SET display_name='Deleted creator', legal_name=NULL, bio=NULL, avatar_upload_id=NULL,
+                date_of_birth=NULL, available_for_work=false, profile_status='suspended', review_note='Account deleted by the owner'
+          WHERE id=$1`,
+        [own.creator_id],
+      );
+    }
+    for (const d of docs) {
+      await sql.exec(`UPDATE uploads SET status='deleted', deleted_at=now() WHERE id=$1`, [d.upload_id]);
+    }
+    await audit(sql, { id: user.id, role: user.role, ip }, 'user.deleted', 'user', user.id);
+  });
+  for (const d of docs) await ctx.storage.remove(d.storage_key);
+}

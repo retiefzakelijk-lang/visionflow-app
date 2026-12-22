@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { ActivityIndicator, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
+import { Stack, useRootNavigationState, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,8 +10,29 @@ import { ConfirmProvider, ToastProvider } from '@/components';
 import * as Notifications from 'expo-notifications';
 import { registerForPush } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
+import { installGlobalErrorReporting, reportCrash } from '@/lib/report';
 import { homeRouteFor } from '@/lib/routing';
 import { colors } from '@/theme';
+
+installGlobalErrorReporting();
+
+/** Shown when a screen crashes. The crash is reported (without personal details) and the user can try again. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportCrash(error, 'screen');
+  }, [error]);
+  return (
+    <View style={styles.splash} accessibilityRole="alert">
+      <RNText style={{ fontSize: 18, fontWeight: '600', color: colors.textPrimary, marginBottom: 8 }}>Something went wrong</RNText>
+      <RNText style={{ fontSize: 15, color: colors.textSecondary, textAlign: 'center', marginBottom: 16, paddingHorizontal: 32 }}>
+        We have been told about it. Please try again.
+      </RNText>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ backgroundColor: colors.navy900, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 }}>
+        <RNText style={{ color: colors.textInverse, fontWeight: '600' }}>Try again</RNText>
+      </Pressable>
+    </View>
+  );
+}
 
 /** Keeps the user on screens their session allows (signed out -> auth stack; unverified -> verify). */
 function AuthGate() {

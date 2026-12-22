@@ -1,22 +1,22 @@
 {
   "expo": {
-    "name": "Creator Marketplace",
-    "slug": "creator-marketplace",
-    "scheme": "creatormarketplace",
+    "name": "Zinfluence",
+    "slug": "zinfluence",
+    "scheme": "zinfluence",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.creatormarketplace.app",
+      "bundleIdentifier": "com.zinnour.zinfluence",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Choose photos and videos to upload as portfolio items, deal content and evidence.",
         "NSCameraUsageDescription": "Take photos for portfolio items and evidence screenshots."
       }
     },
     "android": {
-      "package": "com.creatormarketplace.app",
+      "package": "com.zinnour.zinfluence",
       "edgeToEdgeEnabled": true
     },
     "web": {

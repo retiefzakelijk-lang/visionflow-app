@@ -71,6 +71,6 @@ export function matchTotpStep(secret: string, code: string, timeMs = Date.now())
   return matched;
 }
 
-export function otpauthUrl(secret: string, account: string, issuer = 'Creator Marketplace Admin'): string {
+export function otpauthUrl(secret: string, account: string, issuer = 'Zinfluence Admin'): string {
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}`;
 }

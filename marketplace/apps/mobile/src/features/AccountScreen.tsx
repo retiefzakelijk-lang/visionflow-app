@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   LineChart,
   LogOut,
+  Trash2,
   MessageSquare,
   Package,
   Images,
@@ -118,6 +119,7 @@ export function AccountScreen() {
       </View>
       <Card padded={false}>
         <ListRow icon={LogOut} label="Sign out" destructive onPress={onSignOut} />
+        <ListRow icon={Trash2} label="Delete account" destructive onPress={() => router.push('/delete-account' as never)} />
       </Card>
       <Text variant="caption" muted align="center" style={{ color: colors.textSecondary }}>
         Signed in as {user.email}
