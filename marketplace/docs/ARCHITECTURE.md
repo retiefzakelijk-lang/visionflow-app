@@ -73,7 +73,8 @@ marketplace/
 | Refresh token | Opaque, stored hashed, rotated on every use. Reusing a rotated token revokes the whole family. A refresh only carries forward the time of the original TOTP sign-in, so a staff session keeps admin access for `ADMIN_MFA_SESSION_HOURS` (default 8) and a refresh **never** creates or extends an MFA session. |
 | Email verification and reset | 6-digit codes, hashed, 10-minute expiry, 5 attempts, 60-second resend cooldown. |
 | Staff | TOTP is required at sign-in (`ADMIN_MFA_REQUIRED`, which cannot be disabled in production). The support role never receives `finance.*`. Admins need explicit `finance.refund` and `finance.payout`. |
-| Audit | Every staff action writes `audit_logs` (append-only). |
+| Audit | Every staff action writes `audit_logs` (append-only, hash-chained; staff can check the chain). |
+| Sessions | Owners list and end their sessions (`/v1/me/sessions`); a sign-in from a new device, a password reset and an ended session send the owner an email alert. |
 
 ### Uploads
 

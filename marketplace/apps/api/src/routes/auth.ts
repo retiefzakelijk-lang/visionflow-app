@@ -23,6 +23,7 @@ import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
+import { deviceLabel, notifySecurity } from '../services/security';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
@@ -38,14 +39,14 @@ const CODES_PER_DAY = 5;
  * token carries mfa=true only while that is within ADMIN_MFA_SESSION_HOURS; a refresh copies the
  * original time forward, so it can keep but never create or extend an MFA session.
  */
-export async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfaVerifiedAt: Date | null, familyId: string = randomUUID(), ua?: string): Promise<AuthSession> {
+export async function issueSession(ctx: AppContext, sql: Sql, userId: string, role: string, mfaVerifiedAt: Date | null, familyId: string = randomUUID(), ua?: string, ip?: string): Promise<AuthSession> {
   const mfa = !!mfaVerifiedAt && Date.now() - mfaVerifiedAt.getTime() < ctx.cfg.ADMIN_MFA_SESSION_HOURS * 3600_000;
   const { token_version: ver } = await sql.one<{ token_version: number }>(`SELECT token_version FROM users WHERE id=$1`, [userId]);
   const { token, expiresAt } = await ctx.tokens.signAccess({ sub: userId, role, mfa, ver });
   const refresh = newOpaqueToken();
   await sql.exec(
-    `INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, user_agent, mfa_verified_at) VALUES ($1,$2,$3,$4,$5,$6)`,
-    [userId, sha256(refresh), familyId, new Date(Date.now() + ctx.cfg.REFRESH_TOKEN_TTL_DAYS * 86400_000), ua ?? null, mfa ? mfaVerifiedAt : null],
+    `INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, user_agent, mfa_verified_at, ip) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [userId, sha256(refresh), familyId, new Date(Date.now() + ctx.cfg.REFRESH_TOKEN_TTL_DAYS * 86400_000), ua ?? null, mfa ? mfaVerifiedAt : null, ip ?? null],
   );
   return { accessToken: token, refreshToken: refresh, accessTokenExpiresAt: expiresAt.toISOString(), user: await meDTO(ctx, userId, sql) };
 }
@@ -143,13 +144,14 @@ export async function authRoutes(app: FastifyInstance) {
       await audit(sql, { id: user.id, role: input.role, ip: req.ip }, 'user.registered', 'user', user.id);
       await track(sql, ctx.cfg.ANALYTICS_HASH_SECRET, 'signup_completed', user.id, { role: input.role });
       await sendCode(ctx, sql, user.id, input.email, 'verify_email');
-      return issueSession(ctx, sql, user.id, input.role, null, undefined, req.headers['user-agent']);
+      return issueSession(ctx, sql, user.id, input.role, null, undefined, req.headers['user-agent'], req.ip);
     });
     return reply.status(201).send(session);
   });
 
   app.post('/auth/login', strict, async (req) => {
     const input = parse(loginSchema, req.body);
+    const alert = { newDevice: null as string | null };
     const result = await ctx.db.tx(async (sql): Promise<AuthSession | 'bad_credentials' | 'bad_code'> => {
       const user = await sql.maybe<{ id: string; password_hash: string | null; role: string; status: string; failed_login_count: number; locked_until: Date | null; mfa_secret: string | null; mfa_enabled_at: Date | null; mfa_last_step: string | null }>(
         `SELECT * FROM users WHERE email=$1 FOR UPDATE`,
@@ -191,12 +193,20 @@ export async function authRoutes(app: FastifyInstance) {
       }
       await sql.exec(`UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1`, [user.id]);
       if (staff) await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.login', 'user', user.id, { mfa });
-      return issueSession(ctx, sql, user.id, user.role, mfa ? new Date() : null, undefined, req.headers['user-agent']);
+      // A sign-in from a device this account has not used before is reported to its owner.
+      const ua = req.headers['user-agent'] ?? null;
+      const seen = await sql.one<{ any: boolean; same: boolean }>(
+        `SELECT EXISTS(SELECT 1 FROM refresh_tokens WHERE user_id=$1) AS any, EXISTS(SELECT 1 FROM refresh_tokens WHERE user_id=$1 AND user_agent IS NOT DISTINCT FROM $2) AS same`,
+        [user.id, ua],
+      );
+      if (seen.any && !seen.same) alert.newDevice = user.id;
+      return issueSession(ctx, sql, user.id, user.role, mfa ? new Date() : null, undefined, req.headers['user-agent'], req.ip);
     });
     if (result === 'bad_code') throw new AppError(401, 'MFA_CODE_INVALID', 'That authenticator code is not correct. Wait for a new code and try again.');
     if (result === 'bad_credentials') {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct. After several failed attempts, sign-in pauses for 15 minutes.');
     }
+    if (alert.newDevice) await notifySecurity(ctx, alert.newDevice, 'New sign-in to your account', `Your account was signed in to from a new device (${deviceLabel(req.headers['user-agent'] ?? null)}).`);
     return result;
   });
 
@@ -219,7 +229,7 @@ export async function authRoutes(app: FastifyInstance) {
       const user = await sql.one<{ role: string; status: string }>(`SELECT role, status FROM users WHERE id=$1`, [row.user_id]);
       if (user.status === 'suspended' || user.status === 'deleted') throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.');
       // Refresh never upgrades to an MFA session: it only carries forward the original TOTP time.
-      const session = await issueSession(ctx, sql, row.user_id, user.role, row.mfa_verified_at, row.family_id, req.headers['user-agent']);
+      const session = await issueSession(ctx, sql, row.user_id, user.role, row.mfa_verified_at, row.family_id, req.headers['user-agent'], req.ip);
       await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE id=$1`, [row.id]);
       return session;
     });
@@ -334,6 +344,7 @@ export async function authRoutes(app: FastifyInstance) {
       return null;
     });
     if (failure) throw failure;
+    await notifySecurity(ctx, user.id, 'Your password was changed', 'The password on your account was reset and all devices were signed out.');
     return { message: 'Your password was reset. Sign in with your new password.' };
   });
 
@@ -357,7 +368,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!verifyTotp(openSecret(ctx.cfg, row.mfa_secret) ?? '', code)) throw new AppError(400, 'MFA_CODE_INVALID', 'That authenticator code is not correct');
       await sql.exec(`UPDATE users SET mfa_enabled_at=now() WHERE id=$1`, [user.id]);
       await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.mfa_enabled', 'user', user.id);
-      return issueSession(ctx, sql, user.id, user.role, new Date(), undefined, req.headers['user-agent']);
+      return issueSession(ctx, sql, user.id, user.role, new Date(), undefined, req.headers['user-agent'], req.ip);
     });
   });
 
