@@ -68,6 +68,16 @@ export interface MeUser {
   } | null;
 }
 
+/** One signed-in device. `id` is the session family; nothing here can be used to sign in. */
+export interface SessionDTO {
+  id: string;
+  /** Short device description taken from the user agent, e.g. "iPhone app". */
+  device: string;
+  signedInAt: string;
+  lastActiveAt: string;
+  current: boolean;
+}
+
 export interface AuthSession {
   accessToken: string;
   refreshToken: string;

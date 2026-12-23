@@ -7,6 +7,8 @@ import {
   FileText,
   HelpCircle,
   Heart,
+  KeyRound,
+  Smartphone,
   LifeBuoy,
   LineChart,
   LogOut,
@@ -103,6 +105,13 @@ export function AccountScreen() {
           <ListRow icon={Bell} label="Notifications" onPress={() => router.push('/notifications')} />
           <ListRow icon={LifeBuoy} label="Support tickets" onPress={() => router.push('/support')} />
           <ListRow icon={HelpCircle} label="Help centre" onPress={() => router.push('/help')} />
+        </Card>
+      </Section>
+
+      <Section title="Security">
+        <Card padded={false}>
+          <ListRow icon={KeyRound} label="Change password" onPress={() => router.push('/change-password' as never)} />
+          <ListRow icon={Smartphone} label="Signed-in devices" detail="See and sign out devices" onPress={() => router.push('/sessions' as never)} />
         </Card>
       </Section>
 

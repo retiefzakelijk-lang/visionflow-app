@@ -99,6 +99,21 @@ export const resetPasswordSchema = z
   })
   .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
 
+/** Change password while signed in. The current password is required, so a stolen phone cannot lock the owner out. */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password').max(128),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+    /** This device's refresh token, so it stays signed in while every other device is signed out. */
+    refreshToken: z.string().min(20).max(200).optional(),
+  })
+  .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' })
+  .refine((v) => v.password !== v.currentPassword, { path: ['password'], message: 'Choose a password you have not used on this account just now' });
+
+/** Lists the account's signed-in devices. The token only marks which one is "this device". */
+export const sessionListSchema = z.object({ refreshToken: z.string().min(20).max(200).optional() });
+
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 
 // ---------- Business profile ----------
