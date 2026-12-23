@@ -20,6 +20,14 @@ export function checkUnsubscribeToken(ctx: AppContext, userId: string, token: st
   const b = Buffer.from(token);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+/** Stops product news for one person and records the address so no marketing mail is sent to it. */
+export async function unsubscribeUser(ctx: AppContext, userId: string): Promise<void> {
+  await ctx.db.sql.exec(`UPDATE users SET marketing_consent=false WHERE id=$1`, [userId]);
+  await ctx.db.sql.exec(
+    `INSERT INTO email_suppressions (email, reason, detail) SELECT lower(email),'unsubscribed','unsubscribe link' FROM users WHERE id=$1 ON CONFLICT (email) DO NOTHING`,
+    [userId],
+  );
+}
 export function unsubscribeUrl(ctx: AppContext, userId: string): string {
   return `${ctx.cfg.PUBLIC_API_URL}/v1/unsubscribe?u=${userId}&t=${unsubscribeToken(ctx, userId)}`;
 }
@@ -95,7 +103,7 @@ export async function sendMarketingEmails(ctx: AppContext): Promise<number> {
     try {
       // Record first so a failure is not retried in a loop.
       await ctx.db.sql.exec(`INSERT INTO marketing_sends (user_id) VALUES ($1)`, [u.id]);
-      await ctx.email.send({ to: u.email, template: 'marketing_digest', subject: `News from ${brand.name}`, body });
+      await ctx.email.send({ to: u.email, template: 'marketing_digest', subject: `News from ${brand.name}`, body, unsubscribeUrl: unsubscribeUrl(ctx, u.id) });
       sent += 1;
     } catch (e) {
       ctx.log.error(String(e));

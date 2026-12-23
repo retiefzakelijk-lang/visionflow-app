@@ -16,7 +16,7 @@ import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { deleteAccount } from '../services/account';
-import { checkUnsubscribeToken } from '../services/engagement';
+import { checkUnsubscribeToken, unsubscribeUser } from '../services/engagement';
 import { payoutOnboarding } from '../services/payments';
 import {
   businessProfileDTO,
@@ -356,6 +356,8 @@ export async function profileRoutes(app: FastifyInstance) {
       [user.id, input.push, input.email],
     );
     await ctx.db.sql.exec(`UPDATE users SET marketing_consent=$2 WHERE id=$1`, [user.id, input.marketing]);
+    // Choosing news again lifts an earlier opt-out. A bounce or a spam complaint stays on record.
+    if (input.marketing) await ctx.db.sql.exec(`DELETE FROM email_suppressions WHERE email=lower($1) AND reason='unsubscribed'`, [user.email]);
     return { ...input };
   });
 
@@ -370,7 +372,7 @@ export async function profileRoutes(app: FastifyInstance) {
   app.get('/unsubscribe', async (req, reply) => {
     const q = z.object({ u: z.string().uuid(), t: z.string().min(32).max(128) }).safeParse(req.query);
     if (!q.success || !checkUnsubscribeToken(ctx, q.data.u, q.data.t)) return reply.status(400).type('text/plain').send('This link is not valid.');
-    await ctx.db.sql.exec(`UPDATE users SET marketing_consent=false WHERE id=$1`, [q.data.u]);
+    await unsubscribeUser(ctx, q.data.u);
     return reply.type('text/plain').send('You are unsubscribed from product news. You will still get messages about your account and deals.');
   });
 

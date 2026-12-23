@@ -29,6 +29,12 @@ const schema = z.object({
   RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
   /** Sender address on a domain verified with the email provider, for example "Zinfluence <no-reply@example.com>". */
   EMAIL_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
+  /** Where replies go, for example support@your-domain. Without it, replies go to the sender address. */
+  EMAIL_REPLY_TO: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
+  /** Signing secret of the Resend webhook (starts with whsec_). A server secret. Bounces and spam complaints need it. */
+  RESEND_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(16).optional()),
+  /** Refuse passwords found in public breach data (Have I Been Pwned range service, only a 5 character hash prefix is sent). */
+  PASSWORD_BREACH_CHECK: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Didit hosted ID check. Set all three or none. Server secrets, only in the host's secret store. */
   DIDIT_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
   DIDIT_WORKFLOW_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
@@ -107,6 +113,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
     if (new Set(Object.values(secrets)).size !== Object.keys(secrets).length) problems.push('JWT_SECRET, STORAGE_SIGNING_SECRET, ANALYTICS_HASH_SECRET and DATA_ENCRYPTION_KEY must all be different');
     if (cfg.EMAIL_DRIVER === 'log') problems.push('EMAIL_DRIVER must be "resend": the log driver sends no email, so nobody would receive a sign-up code');
+    if (!cfg.RESEND_WEBHOOK_SECRET) problems.push('RESEND_WEBHOOK_SECRET must be set, so bounces and spam complaints stop further mail to that address');
+    if (!cfg.PASSWORD_BREACH_CHECK) problems.push('PASSWORD_BREACH_CHECK must be "true": passwords found in public breaches must be refused');
     if (!env.DATABASE_URL) problems.push('DATABASE_URL must be set');
     else if (/\/\/cm:cm@/.test(cfg.DATABASE_URL)) problems.push('DATABASE_URL still uses the local development password');
     if (!cfg.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must use https');

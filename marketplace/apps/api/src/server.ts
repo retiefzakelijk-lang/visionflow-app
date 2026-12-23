@@ -16,7 +16,7 @@ import { fileKeyFor } from './auth/secretbox';
 import { EncryptedStorage } from './providers/storage/encrypted';
 import { ClaudeLicenceReader } from './providers/licence-reader';
 import { DiditClient } from './providers/didit';
-import { LogEmailProvider, ResendEmailProvider } from './providers/email';
+import { LogEmailProvider, ResendEmailProvider, SuppressionGuard } from './providers/email';
 import { LogPhoneProvider, TwilioPhoneProvider } from './providers/phone';
 import { ExpoPushProvider, LogPushProvider } from './providers/push';
 import { UrlSigner } from './lib/signed-urls';
@@ -84,7 +84,10 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     // ID documents are encrypted before they are stored.
     storage: new EncryptedStorage(new LocalDiskStorage(cfg.STORAGE_DIR), fileKeyFor(cfg), (k) => k.startsWith('verification_document/')),
     payments,
-    email: cfg.EMAIL_DRIVER === 'resend' ? new ResendEmailProvider(db.sql, { apiKey: cfg.RESEND_API_KEY!, from: cfg.EMAIL_FROM!, env: cfg.NODE_ENV }) : new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
+    email: new SuppressionGuard(
+      cfg.EMAIL_DRIVER === 'resend' ? new ResendEmailProvider(db.sql, { apiKey: cfg.RESEND_API_KEY!, from: cfg.EMAIL_FROM!, env: cfg.NODE_ENV, replyTo: cfg.EMAIL_REPLY_TO }) : new LogEmailProvider(db.sql, log.info, cfg.NODE_ENV),
+      db.sql,
+    ),
     phone:
       cfg.PHONE_DRIVER === 'twilio'
         ? new TwilioPhoneProvider(db.sql, { accountSid: cfg.TWILIO_ACCOUNT_SID!, authToken: cfg.TWILIO_AUTH_TOKEN!, smsFrom: cfg.TWILIO_SMS_FROM, whatsappFrom: cfg.TWILIO_WHATSAPP_FROM, whatsappContentSid: cfg.TWILIO_WHATSAPP_CONTENT_SID, env: cfg.NODE_ENV })

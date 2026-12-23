@@ -175,6 +175,8 @@ describe('production start-up checks', () => {
     EMAIL_DRIVER: 'resend',
     RESEND_API_KEY: 'test-key-not-real',
     EMAIL_FROM: 'Zinfluence <no-reply@example.com>',
+    RESEND_WEBHOOK_SECRET: 'whsec_' + 'k'.repeat(30),
+    PASSWORD_BREACH_CHECK: 'true',
   };
   it('starts with real settings', () => {
     expect(loadConfig(good).NODE_ENV).toBe('production');
@@ -186,6 +188,8 @@ describe('production start-up checks', () => {
     ['reused secret', { STORAGE_SIGNING_SECRET: good.JWT_SECRET }, /different/],
     ['missing encryption key', { DATA_ENCRYPTION_KEY: undefined }, /DATA_ENCRYPTION_KEY/],
     ['missing database', { DATABASE_URL: undefined }, /DATABASE_URL/],
+    ['no email webhook secret', { RESEND_WEBHOOK_SECRET: undefined }, /RESEND_WEBHOOK_SECRET/],
+    ['no breached password check', { PASSWORD_BREACH_CHECK: 'false' }, /PASSWORD_BREACH_CHECK/],
     ['development database password', { DATABASE_URL: 'postgres://cm:cm@db:5432/x' }, /development password/],
     ['plain http API', { PUBLIC_API_URL: 'http://api.example-marketplace.ae' }, /https/],
     ['plain http console origin', { CORS_ORIGINS: 'http://localhost:3000' }, /https/],

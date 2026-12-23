@@ -55,7 +55,7 @@ export default function ResetPassword() {
         control={control}
         name="password"
         render={({ field, fieldState }) => (
-          <PasswordField label="New password" hint="At least 10 characters, including a letter and a number." value={field.value} onChangeText={field.onChange} error={fieldState.error?.message} />
+          <PasswordField label="New password" hint="At least 15 characters. A short sentence works well. No other rules." value={field.value} onChangeText={field.onChange} error={fieldState.error?.message} />
         )}
       />
       <Controller

@@ -38,10 +38,8 @@ const optionalUrl = z
 // ---------- Auth ----------
 export const passwordSchema = z
   .string()
-  .min(10, 'Use at least 10 characters')
-  .max(128)
-  .regex(/[a-z]/i, 'Include at least one letter')
-  .regex(/\d/, 'Include at least one number');
+  .min(15, 'Use at least 15 characters. A short sentence works well.')
+  .max(128, 'Use at most 128 characters');
 
 export const registerSchema = z
   .object({

@@ -27,6 +27,7 @@ Never into chat, email, a ticket, a screenshot, the repository, the phone app or
 | `DATABASE_URL` password | Database access | Full data access | Change in the database and the secret store, then restart |
 | `UAEPASS_CLIENT_SECRET` | UAE PASS sign-in | Someone can impersonate the app to UAE PASS | Ask the UAE PASS onboarding team to reissue |
 | `RESEND_API_KEY` | Sending sign-up codes and notification email | Someone can send email as our domain | Create a new key in Resend, update the secret store, restart, delete the old key |
+| `RESEND_WEBHOOK_SECRET` | Checking that bounce and spam complaint reports really come from Resend | Someone could forge reports and stop mail to chosen addresses | Roll the secret in the Resend webhook settings, update the secret store, restart |
 | `ANTHROPIC_API_KEY` | Reading uploaded trade licences, and the optional AI helpers | Someone can spend our balance and read what we send for reading | Create a new key in the Claude Console, update the secret store, restart, delete the old key |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Text and WhatsApp codes (later) | Someone can send messages at our cost | Rotate the auth token in the Twilio console, update the secret store, restart |
 | `ERROR_WEBHOOK_URL` | Receives scrubbed error reports | Someone can read error reports or post fake ones | Create a new webhook at the receiving service, update the secret store, restart, delete the old one |

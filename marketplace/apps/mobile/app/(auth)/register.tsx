@@ -100,7 +100,7 @@ export default function Register() {
         render={({ field, fieldState }) => (
           <PasswordField
             label="Password"
-            hint="At least 10 characters, including a letter and a number."
+            hint="At least 15 characters. A short sentence works well. No other rules."
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}

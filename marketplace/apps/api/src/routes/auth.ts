@@ -20,6 +20,7 @@ import { newOpaqueToken, newOtpCode, sha256 } from '../auth/tokens';
 import { codeHash, isSealed, openSecret, sealSecret } from '../auth/secretbox';
 import { matchTotpStep, newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp';
 import { audit } from '../lib/audit';
+import { assertAcceptablePassword } from '../lib/password-policy';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
@@ -129,6 +130,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/register', strict, async (req, reply) => {
     const input = parse(registerSchema, req.body);
+    await assertAcceptablePassword(input.password, { email: input.email, fullName: input.fullName }, { breachCheck: ctx.cfg.PASSWORD_BREACH_CHECK });
     const session = await ctx.db.tx(async (sql) => {
       const exists = await sql.maybe(`SELECT 1 FROM users WHERE email=$1`, [input.email]);
       if (exists) {
@@ -333,8 +335,9 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/password/reset', strict, async (req) => {
     const input = parse(resetPasswordSchema, req.body);
-    const user = await ctx.db.sql.maybe<{ id: string }>(`SELECT id FROM users WHERE email=$1`, [input.email]);
+    const user = await ctx.db.sql.maybe<{ id: string; full_name: string }>(`SELECT id, full_name FROM users WHERE email=$1`, [input.email]);
     if (!user) throw new AppError(400, 'CODE_INVALID', 'This code is invalid or has expired. Request a new code.');
+    await assertAcceptablePassword(input.password, { email: input.email, fullName: user.full_name }, { breachCheck: ctx.cfg.PASSWORD_BREACH_CHECK });
     const failure = await ctx.db.tx(async (sql) => {
       const err = await consumeCode(ctx, sql, user.id, 'reset_password', input.code);
       if (err) return err;
