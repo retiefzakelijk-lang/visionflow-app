@@ -125,3 +125,12 @@ to the privacy notice first.
 
 ### Needs a human decision
 - None new. Reminder: the email provider must be live for these notices to reach anyone.
+
+## 2026-12-24, owner merge (not a scheduled run)
+
+The owner merged the scheduled runs with a parallel line of work, so do not rebuild these:
+- Password rules: `lib/password-policy.ts` (length in the shared schema, common password list, name and email checks, optional Have I Been Pwned check). The duplicate `services/password-breach.ts` was removed.
+- Audit log hash chain (migration 0018) and `GET /v1/admin/audit-chain`.
+- Email system (migration 0019): HTML mail, retries with an idempotency key, bounce and complaint webhook (`/v1/webhooks/email`), suppression list, one-click unsubscribe.
+- Sessions list, sign out others and change password stay in `routes/sessions.ts`. New-device mail stays in `services/security-mail.ts`.
+- Decisions made by the owner: the product name is Zinfluence and the domain zinfluence.ae is bought. Next steps that need the owner: verify the domain in Resend, company email for UAE PASS, payment provider, hosting.

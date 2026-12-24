@@ -10,14 +10,6 @@ beforeAll(async () => {
 afterAll(async () => app?.close());
 
 
-async function login(email: string, ua: string, password = 'correct-horse-42') {
-  const res = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { 'user-agent': ua }, payload: { email, password } });
-  expect(res.statusCode).toBe(200);
-  return res.json() as AuthSession;
-}
-const alerts = (email: string) =>
-  app.ctx.db.sql.many<{ subject: string; body: string }>(`SELECT subject, body FROM outbound_messages WHERE recipient=$1 AND template='security_alert'`, [email]);
-
 describe('audit chain', () => {
   it('verifies, and shows the first changed row when someone edits the log', async () => {
     const admin = await createAdmin(app, ['audit.view']);
