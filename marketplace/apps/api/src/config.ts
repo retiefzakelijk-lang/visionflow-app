@@ -71,6 +71,11 @@ const schema = z.object({
   UAEPASS_REDIRECT_URI: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
   /** Where the browser is sent after the callback so the app can finish sign-in. */
   UAEPASS_APP_RETURN_URL: z.string().default('zinfluence://uaepass'),
+  /** When true, new passwords are checked against Pwned Passwords (only a 5-character hash prefix is sent). Off by default. */
+  PASSWORD_BREACH_CHECK: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   RUN_JOBS: z
     .enum(['true', 'false'])
     .default('true')

@@ -117,7 +117,7 @@ describe('change password while signed in', () => {
 describe('password strength and security email', () => {
   it('rejects common passwords on change, including look-alike variants', async () => {
     const u = await register(app, 'creator');
-    for (const weak of ['Password1234', 'P@ssw0rd2026', 'qwerty123456', '123456789012', 'zinfluence2027']) {
+    for (const weak of ['Password1234567', 'P@ssw0rd2026!!!!', 'qwerty123456789', '123456789012345', 'zinfluence20272027', 'Tulip9-harbour']) {
       const r = await call<unknown>(app, 'POST', '/v1/me/password', u.token, { currentPassword: PW, password: weak, confirmPassword: weak, refreshToken: u.refreshToken });
       expect(r.status, weak).toBe(400);
     }

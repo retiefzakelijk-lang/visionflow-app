@@ -23,6 +23,7 @@ import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
+import { assertPasswordNotBreached } from '../services/password-breach';
 import { sendPasswordChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
@@ -129,6 +130,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/register', strict, async (req, reply) => {
     const input = parse(registerSchema, req.body);
+    await assertPasswordNotBreached(ctx.cfg, input.password);
     const session = await ctx.db.tx(async (sql) => {
       const exists = await sql.maybe(`SELECT 1 FROM users WHERE email=$1`, [input.email]);
       if (exists) {
@@ -324,6 +326,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/password/reset', strict, async (req) => {
     const input = parse(resetPasswordSchema, req.body);
+    await assertPasswordNotBreached(ctx.cfg, input.password);
     const user = await ctx.db.sql.maybe<{ id: string; full_name: string }>(`SELECT id, full_name FROM users WHERE email=$1`, [input.email]);
     if (!user) throw new AppError(400, 'CODE_INVALID', 'This code is invalid or has expired. Request a new code.');
     const failure = await ctx.db.tx(async (sql) => {

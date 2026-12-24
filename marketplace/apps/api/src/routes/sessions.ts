@@ -6,6 +6,7 @@ import { sha256 } from '../auth/tokens';
 import { audit } from '../lib/audit';
 import { AppError, notFound } from '../lib/errors';
 import { parse, requireUser } from '../server';
+import { assertPasswordNotBreached } from '../services/password-breach';
 import { sendPasswordChangedEmail } from '../services/security-mail';
 import { issueSession } from './auth';
 
@@ -91,6 +92,7 @@ export async function sessionRoutes(app: FastifyInstance) {
   app.post('/me/password', strict, async (req) => {
     const user = requireUser(req);
     const input = parse(changePasswordSchema, req.body);
+    await assertPasswordNotBreached(ctx.cfg, input.password);
     const outcome = await ctx.db.tx(async (sql): Promise<AuthSession | 'wrong_password' | 'locked'> => {
       const row = await sql.one<{ password_hash: string | null; failed_login_count: number; locked_until: Date | null }>(
         `SELECT password_hash, failed_login_count, locked_until FROM users WHERE id=$1 FOR UPDATE`,

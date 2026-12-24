@@ -45,7 +45,7 @@ export default function ChangePassword() {
     <Screen>
       <Stack.Screen options={{ title: 'Change password' }} />
       <Card style={{ gap: space.md }}>
-        <Text variant="body">Use at least 10 characters with a letter and a number. Changing it signs you out on every other device.</Text>
+        <Text variant="body">Use at least 15 characters. A few words with a number between them works well. Changing it signs you out on every other device.</Text>
         {error ? <Banner tone="danger" body={error} /> : null}
         <PasswordField label="Current password" value={currentPassword} onChangeText={setCurrent} textContentType="password" autoComplete="current-password" testID="cp-current" />
         <PasswordField label="New password" value={password} onChangeText={setPassword} textContentType="newPassword" autoComplete="new-password" testID="cp-new" />

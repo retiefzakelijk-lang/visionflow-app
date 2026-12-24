@@ -39,10 +39,8 @@ const optionalUrl = z
 // ---------- Auth ----------
 export const passwordSchema = z
   .string()
-  .min(10, 'Use at least 10 characters')
+  .min(15, 'Use at least 15 characters. A few words with a number between them works well')
   .max(128)
-  .regex(/[a-z]/i, 'Include at least one letter')
-  .regex(/\d/, 'Include at least one number')
   .refine((v) => !isCommonPassword(v), 'That password is too common. Choose something harder to guess');
 
 export const registerSchema = z

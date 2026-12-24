@@ -75,3 +75,23 @@ what was found but not built, and what needs a human decision.
 ### Needs a human decision
 - Move to the NIST length rule (15 characters, no letter+number rule)? Still open from run 1.
 - Allow the Pwned Passwords range lookup for new passwords?
+
+### Run 2 follow-up (owner said "do everything that is the best")
+Both open decisions from run 1 and run 2 were applied in their safest form:
+- Password rule now follows NIST SP 800-63B-4: at least 15 characters, up to 128, spaces allowed,
+  no letter-and-number rule, plus the blocklist. Existing accounts are unaffected (sign-in accepts
+  any stored password); the new rule applies to sign-up, reset and change-password. Mobile hints
+  updated to match.
+- Breached-password check (`services/password-breach.ts`), setting `PASSWORD_BREACH_CHECK`,
+  **default false**. When true, new passwords are checked against the Pwned Passwords range API:
+  only the first 5 characters of the SHA-1 hash are sent, padded responses are used, and a service
+  failure accepts the password. It sends nothing until the owner switches it on, so enabling it is
+  still a privacy-notice decision. Tests: `password-breach.test.ts` (off means no request, prefix
+  only, zero-count padding ignored, fail open, breached rejected on change with old password still
+  working). `.env.example` updated. No new secret, no migration.
+- Checks: lint, typecheck, 76 shared, 31 mobile, 162 API tests, secret scan and audit all pass.
+  The sign-up, email code, phone code, reset and sign-in path is covered by the integration tests
+  and was walked live earlier in this run (the later change only touched the password rule).
+
+Needs a human decision: switch on `PASSWORD_BREACH_CHECK` in production, and add one line about it
+to the privacy notice first.
