@@ -23,6 +23,7 @@ import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
+import { sendPasswordChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
@@ -323,7 +324,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/password/reset', strict, async (req) => {
     const input = parse(resetPasswordSchema, req.body);
-    const user = await ctx.db.sql.maybe<{ id: string }>(`SELECT id FROM users WHERE email=$1`, [input.email]);
+    const user = await ctx.db.sql.maybe<{ id: string; full_name: string }>(`SELECT id, full_name FROM users WHERE email=$1`, [input.email]);
     if (!user) throw new AppError(400, 'CODE_INVALID', 'This code is invalid or has expired. Request a new code.');
     const failure = await ctx.db.tx(async (sql) => {
       const err = await consumeCode(ctx, sql, user.id, 'reset_password', input.code);
@@ -334,6 +335,7 @@ export async function authRoutes(app: FastifyInstance) {
       return null;
     });
     if (failure) throw failure;
+    await sendPasswordChangedEmail(ctx, input.email, user.full_name, 'reset');
     return { message: 'Your password was reset. Sign in with your new password.' };
   });
 

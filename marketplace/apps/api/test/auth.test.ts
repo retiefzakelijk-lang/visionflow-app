@@ -95,3 +95,17 @@ describe('authentication', () => {
     expect(r.status).toBe(200);
   });
 });
+
+describe('password reset notice', () => {
+  it('rejects a common new password and sends a security email after a real reset', async () => {
+    const u = await register(app, 'creator');
+    await expectOk(call(app, 'POST', '/v1/auth/password/forgot', undefined, { email: u.email }));
+    const code = /(\d{6})/.exec((await app.ctx.db.sql.one<{ body: string }>(`SELECT body FROM outbound_messages WHERE recipient=$1 AND template='reset_password' ORDER BY created_at DESC LIMIT 1`, [u.email])).body)![1]!;
+    const weak = await call(app, 'POST', '/v1/auth/password/reset', undefined, { email: u.email, code, password: 'Password1234', confirmPassword: 'Password1234' });
+    expect(weak.status).toBe(400);
+    const good = 'orange-lantern-77-river';
+    await expectOk(call(app, 'POST', '/v1/auth/password/reset', undefined, { email: u.email, code, password: good, confirmPassword: good }));
+    const n = await app.ctx.db.sql.one<{ n: number }>(`SELECT count(*)::int AS n FROM outbound_messages WHERE recipient=$1 AND template='password_changed'`, [u.email]);
+    expect(n.n).toBe(1);
+  });
+});

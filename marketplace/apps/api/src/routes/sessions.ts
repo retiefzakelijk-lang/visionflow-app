@@ -6,6 +6,7 @@ import { sha256 } from '../auth/tokens';
 import { audit } from '../lib/audit';
 import { AppError, notFound } from '../lib/errors';
 import { parse, requireUser } from '../server';
+import { sendPasswordChangedEmail } from '../services/security-mail';
 import { issueSession } from './auth';
 
 const LOCKOUT_THRESHOLD = 8;
@@ -117,6 +118,9 @@ export async function sessionRoutes(app: FastifyInstance) {
     });
     if (outcome === 'locked') throw new AppError(429, 'ACCOUNT_LOCKED', 'Too many incorrect attempts. Try again in 15 minutes.');
     if (outcome === 'wrong_password') throw new AppError(400, 'CURRENT_PASSWORD_INVALID', 'Your current password is not correct.');
+    // Tell the account owner by email. Best effort: a mail failure must never undo the change.
+    await sendPasswordChangedEmail(ctx, user.email, user.fullName, 'changed');
     return outcome;
   });
 }
+

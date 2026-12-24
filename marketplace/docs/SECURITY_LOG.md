@@ -37,3 +37,41 @@ what was found but not built, and what needs a human decision.
   to 15)? This changes sign-up text and existing tests, so it was left for the owner.
 - No end-to-end walk against a live API was run this time: no existing auth flow was changed
   (only new routes were added) and the existing sign-up, code and reset tests pass.
+
+## 2026-12-24 (run 2: stack advisories, password blocklist, security email)
+
+### Researched
+- Fastify advisories: CVE-2026-33806 (body schema validation bypass through a leading space in
+  Content-Type, affects 5.3.2 to 5.8.4, fixed in 5.8.5) and further bypass/crash fixes in the 5.12
+  line. We run fastify 5.12.10 (pnpm-lock.yaml), so the known ones do not apply. Advisory list:
+  <https://github.com/advisories/GHSA-247c-9743-5963>, <https://cna.openjsf.org/security-advisories.html>
+- Node.js December 2026 security release (22.24.0, 24.24.0, 26.15.0): four high CVEs in HTTP/2
+  file responses, TLS 1.2 renegotiation, bracketed IPv6 certificate matching and PEM parsing.
+  This API runs on Node 22.24.0 (patched) and does not terminate TLS or serve HTTP/2 itself.
+  <https://dev.to/devopsdaily/nodejs-december-2026-security-release-which-apps-the-4-high-cves-actually-hit-4i4g>
+- NIST SP 800-63B-4 section 3.1.1.2: new passwords must be checked against a list of commonly used,
+  expected or compromised values. <https://pages.nist.gov/800-63-4/sp800-63b/passwords>,
+  <https://haveibeenpwned.com/NIST>
+
+### Changed
+- `packages/shared/src/password-blocklist.ts`: built-in blocklist (common passwords, words tied to
+  the service, look-alike swaps such as P@ssw0rd2026, repeated and straight-run patterns). Enforced
+  by `passwordSchema`, so sign-up, reset and change-password all reject them with a clear message.
+  Existing rules (10 characters, a letter, a number) are unchanged.
+- Security email "Your password was changed" after a signed-in change and after a reset
+  (`services/security-mail.ts`). No code or link in it; a mail failure never undoes the change.
+- Tests: `packages/shared/test/password-blocklist.test.ts`; additions in `sessions.test.ts` and
+  `auth.test.ts` (weak passwords rejected on change and reset, notice sent once).
+- End to end walk against a locally started API: weak sign-up rejected, sign-up, email code, phone
+  code, reset, sign-in, and the notice all worked. No migration.
+
+### Found, not built
+- The built-in list is small. A full breached-password check (for example the Pwned Passwords
+  range API, which sends only a 5-character hash prefix) needs an outbound call and a human
+  decision on privacy wording.
+- Mobile sign-up screen still shows the old password hint only; it does not mention common passwords.
+- Local test setup note: a fresh machine needs the Postgres role `cm` and the two databases first.
+
+### Needs a human decision
+- Move to the NIST length rule (15 characters, no letter+number rule)? Still open from run 1.
+- Allow the Pwned Passwords range lookup for new passwords?

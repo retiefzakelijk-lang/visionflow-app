@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { AUDIENCE_GROUPS, TARGET_MARKETS } from './matching';
+import { isCommonPassword } from './password-blocklist';
 import {
   DELIVERABLE_TYPES,
   DELIVERY_MODES,
@@ -41,7 +42,8 @@ export const passwordSchema = z
   .min(10, 'Use at least 10 characters')
   .max(128)
   .regex(/[a-z]/i, 'Include at least one letter')
-  .regex(/\d/, 'Include at least one number');
+  .regex(/\d/, 'Include at least one number')
+  .refine((v) => !isCommonPassword(v), 'That password is too common. Choose something harder to guess');
 
 export const registerSchema = z
   .object({

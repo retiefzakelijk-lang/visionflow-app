@@ -113,3 +113,23 @@ describe('change password while signed in', () => {
     expect((await call(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: PW })).status).toBe(200);
   });
 });
+
+describe('password strength and security email', () => {
+  it('rejects common passwords on change, including look-alike variants', async () => {
+    const u = await register(app, 'creator');
+    for (const weak of ['Password1234', 'P@ssw0rd2026', 'qwerty123456', '123456789012', 'zinfluence2027']) {
+      const r = await call<unknown>(app, 'POST', '/v1/me/password', u.token, { currentPassword: PW, password: weak, confirmPassword: weak, refreshToken: u.refreshToken });
+      expect(r.status, weak).toBe(400);
+    }
+  });
+
+  it('sends a "password changed" notice that holds no code', async () => {
+    const u = await register(app, 'creator');
+    const next = 'orange-lantern-77-river';
+    await expectOk(call(app, 'POST', '/v1/me/password', u.token, { currentPassword: PW, password: next, confirmPassword: next, refreshToken: u.refreshToken }));
+    const row = await app.ctx.db.sql.maybe<{ subject: string; body: string }>(`SELECT subject, body FROM outbound_messages WHERE recipient=$1 AND template='password_changed'`, [u.email]);
+    expect(row?.subject).toBe('Your password was changed');
+    expect(row?.body).not.toMatch(/\b\d{6}\b/);
+    await expectOk(call(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: next }));
+  });
+});
