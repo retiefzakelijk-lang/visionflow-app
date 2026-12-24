@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { AUDIENCE_GROUPS, TARGET_MARKETS } from './matching';
+import { isCommonPassword } from './password-blocklist';
 import {
   DELIVERABLE_TYPES,
   DELIVERY_MODES,
@@ -39,7 +40,8 @@ const optionalUrl = z
 export const passwordSchema = z
   .string()
   .min(15, 'Use at least 15 characters. A short sentence works well.')
-  .max(128, 'Use at most 128 characters');
+  .max(128, 'Use at most 128 characters')
+  .refine((v) => !isCommonPassword(v), 'That password is too common. Choose something harder to guess');
 
 export const registerSchema = z
   .object({
@@ -96,6 +98,21 @@ export const resetPasswordSchema = z
     confirmPassword: z.string(),
   })
   .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
+
+/** Change password while signed in. The current password is required, so a stolen phone cannot lock the owner out. */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password').max(128),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+    /** This device's refresh token, so it stays signed in while every other device is signed out. */
+    refreshToken: z.string().min(20).max(200).optional(),
+  })
+  .refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' })
+  .refine((v) => v.password !== v.currentPassword, { path: ['password'], message: 'Choose a password you have not used on this account just now' });
+
+/** Lists the account's signed-in devices. The token only marks which one is "this device". */
+export const sessionListSchema = z.object({ refreshToken: z.string().min(20).max(200).optional() });
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 

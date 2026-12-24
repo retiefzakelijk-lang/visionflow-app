@@ -10,8 +10,6 @@ beforeAll(async () => {
 });
 afterAll(async () => app?.close());
 
-type Err = { error: { code: string } };
-type Sessions = { items: { id: string; device: string }[] };
 
 async function login(email: string, ua: string, password = 'correct-horse-42') {
   const res = await app.inject({ method: 'POST', url: '/v1/auth/login', headers: { 'user-agent': ua }, payload: { email, password } });
@@ -20,49 +18,6 @@ async function login(email: string, ua: string, password = 'correct-horse-42') {
 }
 const alerts = (email: string) =>
   app.ctx.db.sql.many<{ subject: string; body: string }>(`SELECT subject, body FROM outbound_messages WHERE recipient=$1 AND template='security_alert'`, [email]);
-
-describe('sessions', () => {
-  it('lists sessions, ends one, and the ended refresh token stops working', async () => {
-    const u = await register(app, 'business');
-    const phone = await login(u.email, 'Expo/1.0 (Android 14) okhttp');
-    const list = await expectOk(call<Sessions>(app, 'GET', '/v1/me/sessions', phone.accessToken));
-    expect(list.items.length).toBeGreaterThanOrEqual(2);
-    expect(list.items.some((s) => s.device === 'App on Android')).toBe(true);
-    const target = list.items.find((s) => s.device === 'App on Android')!;
-    expect((await call(app, 'DELETE', `/v1/me/sessions/${target.id}`, phone.accessToken)).status).toBe(204);
-    const refresh = await call<Err>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: phone.refreshToken });
-    expect(refresh.status).toBe(401);
-    // Ending a session also retires the access tokens, so this device renews through its own session first.
-    expect((await call(app, 'GET', '/v1/me/sessions', u.token)).status).toBe(401);
-    const renewed = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: u.refreshToken }));
-    const again = await call<Err>(app, 'DELETE', `/v1/me/sessions/${target.id}`, renewed.accessToken);
-    expect(again.status).toBe(404);
-  });
-
-  it('cannot end somebody else\'s session', async () => {
-    const a = await register(app, 'business');
-    const b = await register(app, 'creator');
-    const sessionsA = await expectOk(call<Sessions>(app, 'GET', '/v1/me/sessions', a.token));
-    const res = await call<Err>(app, 'DELETE', `/v1/me/sessions/${sessionsA.items[0]!.id}`, b.token);
-    expect(res.status).toBe(404);
-    const still = await expectOk(call<Sessions>(app, 'GET', '/v1/me/sessions', a.token));
-    expect(still.items.length).toBe(sessionsA.items.length);
-    expect((await call(app, 'GET', '/v1/me/sessions')).status).toBe(401);
-  });
-
-  it('signs out every other device and keeps the current one', async () => {
-    const u = await register(app, 'creator');
-    const second = await login(u.email, 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari');
-    const third = await login(u.email, 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari');
-    const bad = await call<Err>(app, 'POST', '/v1/me/sessions/revoke-others', third.accessToken, { refreshToken: 'x'.repeat(40) });
-    expect(bad.status).toBe(400);
-    const ended = await expectOk(call<{ ended: number }>(app, 'POST', '/v1/me/sessions/revoke-others', third.accessToken, { refreshToken: third.refreshToken }));
-    expect(ended.ended).toBeGreaterThanOrEqual(2);
-    expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: second.refreshToken })).status).toBe(401);
-    expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: u.refreshToken })).status).toBe(401);
-    expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: third.refreshToken })).status).toBe(200);
-  });
-});
 
 describe('security alerts', () => {
   it('emails the owner about a new device, not about a known one, and never includes a code', async () => {

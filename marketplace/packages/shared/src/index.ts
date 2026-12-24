@@ -13,3 +13,4 @@ export * from './api-types';
 export * from './matching';
 export * from './assistant';
 export * from './legal-docs';
+export * from './password-blocklist';

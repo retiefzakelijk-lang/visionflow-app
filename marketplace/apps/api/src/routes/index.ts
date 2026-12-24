@@ -11,6 +11,7 @@ import { messageRoutes } from './messages';
 import { profileRoutes } from './profiles';
 import { sandboxRoutes } from './sandbox';
 import { securityRoutes } from './security';
+import { sessionRoutes } from './sessions';
 import { statsRoutes } from './stats';
 import { supportRoutes } from './support';
 import { uploadRoutes } from './uploads';
@@ -21,6 +22,7 @@ export async function registerRoutes(app: FastifyInstance) {
     async (v1) => {
       await v1.register(authRoutes);
       await v1.register(securityRoutes);
+      await v1.register(sessionRoutes);
       await v1.register(discoveryRoutes);
       await v1.register(profileRoutes);
       await v1.register(legalRoutes);

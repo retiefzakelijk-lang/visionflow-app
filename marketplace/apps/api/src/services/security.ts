@@ -21,41 +21,12 @@ export async function notifySecurity(ctx: AppContext, userId: string, subject: s
   }
 }
 
-export interface SessionRow {
-  id: string;
-  device: string;
-  ip: string | null;
-  signedInAt: string;
-  lastActiveAt: string;
-  expiresAt: string;
-}
-
 /** Short, readable device text from a user agent. The raw string is never returned. */
 export function deviceLabel(ua: string | null): string {
   if (!ua) return 'Unknown device';
   const os = /iPhone|iPad|iOS/i.test(ua) ? 'iPhone or iPad' : /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' : /Mac OS|Macintosh/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : null;
   const app = /Expo|okhttp|CFNetwork/i.test(ua) ? 'App' : /Chrome|Safari|Firefox|Edg/i.test(ua) ? 'Browser' : null;
   return [app, os].filter(Boolean).join(' on ') || 'Unknown device';
-}
-
-/** Live sessions of one user: one per sign-in, showing its newest unrevoked token. */
-export async function listSessions(sql: Sql, userId: string): Promise<SessionRow[]> {
-  const rows = await sql.many<{ family_id: string; user_agent: string | null; ip: string | null; created_at: Date; first_at: Date; expires_at: Date }>(
-    `SELECT t.family_id, t.user_agent, t.ip, t.created_at, t.expires_at,
-            (SELECT min(created_at) FROM refresh_tokens f WHERE f.family_id=t.family_id) AS first_at
-       FROM refresh_tokens t
-      WHERE t.user_id=$1 AND t.revoked_at IS NULL AND t.expires_at > now()
-      ORDER BY t.created_at DESC`,
-    [userId],
-  );
-  return rows.map((r) => ({
-    id: r.family_id,
-    device: deviceLabel(r.user_agent),
-    ip: r.ip,
-    signedInAt: r.first_at.toISOString(),
-    lastActiveAt: r.created_at.toISOString(),
-    expiresAt: r.expires_at.toISOString(),
-  }));
 }
 
 export interface ChainStatus {

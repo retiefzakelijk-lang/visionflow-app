@@ -25,6 +25,7 @@ import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
 import { deviceLabel, notifySecurity } from '../services/security';
+import { sendPasswordChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
@@ -347,7 +348,7 @@ export async function authRoutes(app: FastifyInstance) {
       return null;
     });
     if (failure) throw failure;
-    await notifySecurity(ctx, user.id, 'Your password was changed', 'The password on your account was reset and all devices were signed out.');
+    await sendPasswordChangedEmail(ctx, input.email, user.full_name, 'reset');
     return { message: 'Your password was reset. Sign in with your new password.' };
   });
 
