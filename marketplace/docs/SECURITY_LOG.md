@@ -95,3 +95,33 @@ Both open decisions from run 1 and run 2 were applied in their safest form:
 
 Needs a human decision: switch on `PASSWORD_BREACH_CHECK` in production, and add one line about it
 to the privacy notice first.
+
+## 2026-12-24 (run 3: new-device sign-in notice, account takeover warning)
+
+### Researched
+- NIST SP 800-63B-4 (final): subscribers should be told about authenticator events (new binding,
+  recovery) so a takeover is noticed early. <https://pages.nist.gov/800-63-4/sp800-63b.html>
+- Account-takeover guidance (new-device email as the usual first line of defence):
+  <https://workos.com/blog/what-is-account-takeover>, <https://dev.to/shannonllcjp/responding-to-suspected-account-takeover-contain-verify-investigate-recover-4a85>
+- The OWASP API Top 10 search returned only vendor summaries, so no new finding from it this run.
+  Webhook routes were read: signature checks and idempotency (`provider_events`) are in place.
+
+### Changed
+- `POST /v1/auth/login`: when an account signs in from a device label (Android app, Chrome browser
+  and so on) it has not used before, it gets the email "New sign-in to your account"
+  (`sendNewDeviceEmail`). No code or link in it; mail failure never blocks sign-in; wrong
+  passwords send nothing. Uses existing `refresh_tokens.user_agent`, so no migration.
+  `describeDevice` moved to `src/lib/device.ts` (still exported from `routes/sessions.ts`).
+- Tests (`sessions.test.ts`): one notice per new label and none for the same label with a newer
+  version; none for a wrong password or a repeat device.
+- Checks: lint, typecheck, 76 shared, 31 mobile, 164 API tests, secret scan and audit pass.
+  No live-API walk this run; the sign-up, code, reset and sign-in path is covered by the
+  integration tests, which run the full app, and only an email send was added after sign-in.
+
+### Found, not built
+- The device label is coarse, so a second browser of the same kind on another machine gives no
+  notice. Storing a hashed device id or country would fix it but needs a migration and a privacy decision.
+- Sign-in alerts for staff are only the audit log; staff could also be emailed.
+
+### Needs a human decision
+- None new. Reminder: the email provider must be live for these notices to reach anyone.

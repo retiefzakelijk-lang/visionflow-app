@@ -24,7 +24,8 @@ import { track } from '../lib/analytics';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
 import { assertPasswordNotBreached } from '../services/password-breach';
-import { sendPasswordChangedEmail } from '../services/security-mail';
+import { describeDevice } from '../lib/device';
+import { sendNewDeviceEmail, sendPasswordChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
@@ -153,6 +154,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/login', strict, async (req) => {
     const input = parse(loginSchema, req.body);
+    let newDevice: { email: string; fullName: string; label: string } | null = null;
     const result = await ctx.db.tx(async (sql): Promise<AuthSession | 'bad_credentials' | 'bad_code'> => {
       const user = await sql.maybe<{ id: string; password_hash: string | null; role: string; status: string; failed_login_count: number; locked_until: Date | null; mfa_secret: string | null; mfa_enabled_at: Date | null; mfa_last_step: string | null }>(
         `SELECT * FROM users WHERE email=$1 FOR UPDATE`,
@@ -194,8 +196,20 @@ export async function authRoutes(app: FastifyInstance) {
       }
       await sql.exec(`UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1`, [user.id]);
       if (staff) await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.login', 'user', user.id, { mfa });
+      // A device label this account has not signed in from before (only when it has signed in before).
+      const ua = req.headers['user-agent'] ?? null;
+      const seen = await sql.many<{ user_agent: string | null }>(`SELECT DISTINCT user_agent FROM refresh_tokens WHERE user_id=$1 LIMIT 200`, [user.id]);
+      const label = describeDevice(ua);
+      if (seen.length > 0 && !seen.some((r) => describeDevice(r.user_agent) === label)) {
+        const who = await sql.one<{ email: string; full_name: string }>(`SELECT email, full_name FROM users WHERE id=$1`, [user.id]);
+        newDevice = { email: who.email, fullName: who.full_name, label };
+      }
       return issueSession(ctx, sql, user.id, user.role, mfa ? new Date() : null, undefined, req.headers['user-agent']);
     });
+    if (typeof result === 'object' && newDevice) {
+      const nd: { email: string; fullName: string; label: string } = newDevice;
+      await sendNewDeviceEmail(ctx, nd.email, nd.fullName, nd.label);
+    }
     if (result === 'bad_code') throw new AppError(401, 'MFA_CODE_INVALID', 'That authenticator code is not correct. Wait for a new code and try again.');
     if (result === 'bad_credentials') {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct. After several failed attempts, sign-in pauses for 15 minutes.');

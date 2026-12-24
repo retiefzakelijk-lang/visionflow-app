@@ -8,23 +8,12 @@ import { AppError, notFound } from '../lib/errors';
 import { parse, requireUser } from '../server';
 import { assertPasswordNotBreached } from '../services/password-breach';
 import { sendPasswordChangedEmail } from '../services/security-mail';
+import { describeDevice } from '../lib/device';
 import { issueSession } from './auth';
 
 const LOCKOUT_THRESHOLD = 8;
 
-/** A readable device name from a user agent. Only a coarse label is kept in the response. */
-export function describeDevice(ua: string | null): string {
-  if (!ua) return 'Unknown device';
-  const u = ua.toLowerCase();
-  if (u.includes('okhttp') || u.includes('android')) return 'Android app';
-  if (u.includes('cfnetwork') || u.includes('iphone') || u.includes('ios')) return 'iPhone app';
-  if (u.includes('expo')) return 'Mobile app';
-  if (u.includes('edg/')) return 'Edge browser';
-  if (u.includes('firefox')) return 'Firefox browser';
-  if (u.includes('chrome')) return 'Chrome browser';
-  if (u.includes('safari')) return 'Safari browser';
-  return 'Other device';
-}
+export { describeDevice };
 
 /** Active sessions and change of password for the signed-in user. */
 export async function sessionRoutes(app: FastifyInstance) {
