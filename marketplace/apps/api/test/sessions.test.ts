@@ -117,7 +117,7 @@ describe('change password while signed in', () => {
 describe('password strength and security email', () => {
   it('rejects common passwords on change, including look-alike variants', async () => {
     const u = await register(app, 'creator');
-    for (const weak of ['Password1234', 'P@ssw0rd2026', 'qwerty123456', '123456789012', 'zinfluence2027']) {
+    for (const weak of ['Password1234567', 'P@ssw0rd2026!!!!', 'qwerty123456789', '123456789012345', 'zinfluence20272027', 'Tulip9-harbour']) {
       const r = await call<unknown>(app, 'POST', '/v1/me/password', u.token, { currentPassword: PW, password: weak, confirmPassword: weak, refreshToken: u.refreshToken });
       expect(r.status, weak).toBe(400);
     }
@@ -131,5 +131,33 @@ describe('password strength and security email', () => {
     expect(row?.subject).toBe('Your password was changed');
     expect(row?.body).not.toMatch(/\b\d{6}\b/);
     await expectOk(call(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: next }));
+  });
+});
+
+describe('new device sign-in notice', () => {
+  const login = (email: string, ua: string, password = PW) =>
+    app.inject({ method: 'POST', url: '/v1/auth/login', headers: { 'user-agent': ua }, payload: { email, password } });
+  const notices = (email: string) =>
+    app.ctx.db.sql.many<{ body: string }>(`SELECT body FROM outbound_messages WHERE recipient=$1 AND template='new_device_signin'`, [email]);
+
+  it('emails once for a device label not seen before, with no code or link', async () => {
+    const u = await register(app, 'creator');
+    expect((await login(u.email, 'Mozilla/5.0 Chrome/120 Safari/537')).statusCode).toBe(200);
+    const first = await notices(u.email);
+    expect(first).toHaveLength(1);
+    expect(first[0]!.body).toContain('Chrome browser');
+    expect(first[0]!.body).not.toMatch(/\b\d{6}\b|https?:\/\//);
+    // Same label again (even a newer browser version): no second notice.
+    expect((await login(u.email, 'Mozilla/5.0 Chrome/121 Safari/537')).statusCode).toBe(200);
+    expect(await notices(u.email)).toHaveLength(1);
+  });
+
+  it('sends nothing for a wrong password, and nothing on a repeat of the registration device', async () => {
+    const u = await register(app, 'creator');
+    expect((await login(u.email, 'Mozilla/5.0 Firefox/120', 'wrong-password-123')).statusCode).toBe(401);
+    expect(await notices(u.email)).toHaveLength(0);
+    // The test client registers without a user agent, which is labelled "Unknown device".
+    expect((await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: u.email, password: PW } })).statusCode).toBe(200);
+    expect(await notices(u.email)).toHaveLength(0);
   });
 });

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { AuthSession } from '@cm/shared';
 import { call, createAdmin, createBusiness, expectOk, register, setupApp } from './helpers';
 import { verifyAuditChain } from '../src/services/security';
 
@@ -18,26 +17,6 @@ async function login(email: string, ua: string, password = 'correct-horse-42') {
 }
 const alerts = (email: string) =>
   app.ctx.db.sql.many<{ subject: string; body: string }>(`SELECT subject, body FROM outbound_messages WHERE recipient=$1 AND template='security_alert'`, [email]);
-
-describe('security alerts', () => {
-  it('emails the owner about a new device, not about a known one, and never includes a code', async () => {
-    const u = await register(app, 'business');
-    await login(u.email, 'Expo/1.0 (iPhone) CFNetwork');
-    const before = (await alerts(u.email)).length;
-    await login(u.email, 'Expo/1.0 (iPhone) CFNetwork');
-    expect((await alerts(u.email)).length).toBe(before);
-    await login(u.email, 'Mozilla/5.0 (X11; Linux x86_64) Firefox/121.0');
-    const after = await alerts(u.email);
-    expect(after.length).toBe(before + 1);
-    expect(after.at(-1)!.subject).toBe('New sign-in to your account');
-    expect(/\d{6}/.test(after.at(-1)!.body)).toBe(false);
-  });
-
-  it('does not alert on the first sign-in after registering from the same device', async () => {
-    const u = await register(app, 'creator');
-    expect((await alerts(u.email)).length).toBe(0);
-  });
-});
 
 describe('audit chain', () => {
   it('verifies, and shows the first changed row when someone edits the log', async () => {

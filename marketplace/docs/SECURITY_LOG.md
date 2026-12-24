@@ -75,3 +75,53 @@ what was found but not built, and what needs a human decision.
 ### Needs a human decision
 - Move to the NIST length rule (15 characters, no letter+number rule)? Still open from run 1.
 - Allow the Pwned Passwords range lookup for new passwords?
+
+### Run 2 follow-up (owner said "do everything that is the best")
+Both open decisions from run 1 and run 2 were applied in their safest form:
+- Password rule now follows NIST SP 800-63B-4: at least 15 characters, up to 128, spaces allowed,
+  no letter-and-number rule, plus the blocklist. Existing accounts are unaffected (sign-in accepts
+  any stored password); the new rule applies to sign-up, reset and change-password. Mobile hints
+  updated to match.
+- Breached-password check (`services/password-breach.ts`), setting `PASSWORD_BREACH_CHECK`,
+  **default false**. When true, new passwords are checked against the Pwned Passwords range API:
+  only the first 5 characters of the SHA-1 hash are sent, padded responses are used, and a service
+  failure accepts the password. It sends nothing until the owner switches it on, so enabling it is
+  still a privacy-notice decision. Tests: `password-breach.test.ts` (off means no request, prefix
+  only, zero-count padding ignored, fail open, breached rejected on change with old password still
+  working). `.env.example` updated. No new secret, no migration.
+- Checks: lint, typecheck, 76 shared, 31 mobile, 162 API tests, secret scan and audit all pass.
+  The sign-up, email code, phone code, reset and sign-in path is covered by the integration tests
+  and was walked live earlier in this run (the later change only touched the password rule).
+
+Needs a human decision: switch on `PASSWORD_BREACH_CHECK` in production, and add one line about it
+to the privacy notice first.
+
+## 2026-12-24 (run 3: new-device sign-in notice, account takeover warning)
+
+### Researched
+- NIST SP 800-63B-4 (final): subscribers should be told about authenticator events (new binding,
+  recovery) so a takeover is noticed early. <https://pages.nist.gov/800-63-4/sp800-63b.html>
+- Account-takeover guidance (new-device email as the usual first line of defence):
+  <https://workos.com/blog/what-is-account-takeover>, <https://dev.to/shannonllcjp/responding-to-suspected-account-takeover-contain-verify-investigate-recover-4a85>
+- The OWASP API Top 10 search returned only vendor summaries, so no new finding from it this run.
+  Webhook routes were read: signature checks and idempotency (`provider_events`) are in place.
+
+### Changed
+- `POST /v1/auth/login`: when an account signs in from a device label (Android app, Chrome browser
+  and so on) it has not used before, it gets the email "New sign-in to your account"
+  (`sendNewDeviceEmail`). No code or link in it; mail failure never blocks sign-in; wrong
+  passwords send nothing. Uses existing `refresh_tokens.user_agent`, so no migration.
+  `describeDevice` moved to `src/lib/device.ts` (still exported from `routes/sessions.ts`).
+- Tests (`sessions.test.ts`): one notice per new label and none for the same label with a newer
+  version; none for a wrong password or a repeat device.
+- Checks: lint, typecheck, 76 shared, 31 mobile, 164 API tests, secret scan and audit pass.
+  No live-API walk this run; the sign-up, code, reset and sign-in path is covered by the
+  integration tests, which run the full app, and only an email send was added after sign-in.
+
+### Found, not built
+- The device label is coarse, so a second browser of the same kind on another machine gives no
+  notice. Storing a hashed device id or country would fix it but needs a migration and a privacy decision.
+- Sign-in alerts for staff are only the audit log; staff could also be emailed.
+
+### Needs a human decision
+- None new. Reminder: the email provider must be live for these notices to reach anyone.
