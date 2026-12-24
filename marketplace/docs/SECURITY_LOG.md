@@ -134,3 +134,36 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 - Email system (migration 0019): HTML mail, retries with an idempotency key, bounce and complaint webhook (`/v1/webhooks/email`), suppression list, one-click unsubscribe.
 - Sessions list, sign out others and change password stay in `routes/sessions.ts`. New-device mail stays in `services/security-mail.ts`.
 - Decisions made by the owner: the product name is Zinfluence and the domain zinfluence.ae is bought. Next steps that need the owner: verify the domain in Resend, company email for UAE PASS, payment provider, hosting.
+
+## 2026-12-25 (run 4: abuse limits on sensitive business flows, OWASP API6)
+
+### Researched
+- OWASP API Security Top 10 2023, API6 "Unrestricted access to sensitive business flows": flows
+  such as creating offers or listings, or scraping profiles, need limits tied to the business
+  flow, not only a global request limit. <https://owasp.github.io/blog/2023/07/03/owasp-api-top10-2023>,
+  <https://blog.barracuda.com/2023/07/10/owasp-top-10-api-unrestricted-access-senstive-business-flows>
+- OWASP Mobile Top 10 2024 (M1 improper credential usage), checked against the app: tokens are kept
+  through `apps/mobile/src/auth/tokenStore.ts`. Search results were vendor summaries only, so no
+  deeper review was done this run. <https://owasp.org/www-project-mobile-top-10/>
+- Not covered this run: UAE PDPL, DMARC/BIMI, provider changelogs (next runs).
+
+### Changed
+- Per-route limits (per minute, times `ROUTE_RATE_LIMIT_SCALE`): `POST /v1/offers` 30,
+  `POST /v1/campaigns` 20, `POST /v1/campaigns/:id/applications` 30, `GET /v1/creators` 120
+  (scraping of creator data). Before, these only had the global 300 per minute per IP.
+- Test: `apps/api/test/business-flow-limits.test.ts` (429 after the limit, other routes unaffected,
+  creator browsing limited separately). It builds its own app with scale 1, because the test config
+  raises route limits 1000 times.
+- `docs/ARCHITECTURE.md` lists the limits. No migration, no new setting or secret.
+- Checks: lint, typecheck, 76 shared, 31 mobile, 184 API tests, secret scan and audit pass.
+  No auth or email change, so no live sign-up walk this run.
+
+### Found, not built
+- Limits are keyed by IP (plugin default, runs before sign-in). A per-user key would be fairer for
+  shared mobile networks; it needs the limiter to run after authentication.
+- `POST /v1/applications/:id/accept`, `/deals/:id/counter` and `/reports`-style flows beyond the
+  ones above still use only the global limit.
+- Local setup note: a fresh machine still needs the Postgres role `cm` and the two databases.
+
+### Needs a human decision
+- None.

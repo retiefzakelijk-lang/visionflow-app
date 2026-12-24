@@ -92,7 +92,7 @@ export async function campaignRoutes(app: FastifyInstance) {
   };
 
   // ----- Business -----
-  app.post('/campaigns', async (req, reply) => {
+  app.post('/campaigns', { config: { rateLimit: { max: 20 * ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     await assertEnabled();
     const user = requireRole(req, 'business');
     assertCanTransact(user);
@@ -218,7 +218,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     return toDTO(ctx, { ...row, my_app_id: mine?.id ?? null, my_app_status: mine?.status ?? null });
   });
 
-  app.post('/campaigns/:id/applications', async (req, reply) => {
+  app.post('/campaigns/:id/applications', { config: { rateLimit: { max: 30 * ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireRole(req, 'creator');
     assertCanTransact(user);
     const { id } = idParam.parse(req.params);

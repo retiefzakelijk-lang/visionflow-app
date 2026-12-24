@@ -74,7 +74,7 @@ export async function discoveryRoutes(app: FastifyInstance) {
     return { eligible: s.eligible, enrolled: s.enrolled, promotion: s.promotion, dealsRemaining: s.dealsRemaining };
   });
 
-  app.get('/creators', async (req) => {
+  app.get('/creators', { config: { rateLimit: { max: 120 * ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req) => {
     const user = requireRole(req, 'business', 'admin', 'support');
     const q = parse(creatorSearchSchema, req.query);
     const result = await searchCreators(ctx, user, q);

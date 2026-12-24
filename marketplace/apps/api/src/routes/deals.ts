@@ -119,7 +119,7 @@ export async function dealRoutes(app: FastifyInstance) {
     return quoteFor(ctx.db.sql, { id: body.dealId ?? '00000000-0000-0000-0000-000000000000', business_id: businessId, creator_id: creatorId }, body.price);
   });
 
-  app.post('/offers', async (req, reply) => {
+  app.post('/offers', { config: { rateLimit: { max: 30 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireRole(req, 'business');
     const input = parse(createOfferSchema, req.body);
     const deal = await createOffer(ctx, user, input);
