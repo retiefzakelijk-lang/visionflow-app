@@ -18,6 +18,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "format": "prettier --write .",
+    "db:setup-local": "bash tools/setup-local-db.sh",
     "security:scan": "node tools/scan-secrets.mjs",
     "security:audit": "node tools/audit-server.mjs",
     "secrets:generate": "node tools/generate-secrets.mjs"

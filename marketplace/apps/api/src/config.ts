@@ -59,6 +59,8 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   /** Multiplier for the fixed per-route limits (uploads, messages, checkout…). 1 in production. */
   ROUTE_RATE_LIMIT_SCALE: z.coerce.number().min(1).default(1),
+  /** Longest time a client may take to send one request, in ms. 0 turns the limit off (not advised). Large uploads need minutes on slow networks. */
+  REQUEST_TIMEOUT_MS: z.coerce.number().int().min(0).default(300_000),
   /** Per-IP limit for sign-in, registration and code endpoints. */
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
   /** Optional https endpoint that receives scrubbed error reports (monitoring service or chat webhook). */

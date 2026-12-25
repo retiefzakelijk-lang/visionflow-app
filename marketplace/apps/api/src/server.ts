@@ -116,6 +116,9 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
       serializers: { req: (req: { method: string; url: string; ip?: string }) => ({ method: req.method, url: req.url.split('?')[0], remoteAddress: req.ip }) },
     },
     bodyLimit: 1024 * 1024,
+    // A client may not hold a request open forever (slow or many-chunk bodies, CVE-2026-135218 class).
+    requestTimeout: cfg.REQUEST_TIMEOUT_MS,
+    connectionTimeout: cfg.REQUEST_TIMEOUT_MS,
     // Trust the nearest N proxy hops (same meaning as a numeric trustProxy; the function form type-checks on every Fastify 5 release).
     trustProxy: cfg.TRUST_PROXY > 0 ? (_address: string, hop: number) => hop < cfg.TRUST_PROXY : false,
   });

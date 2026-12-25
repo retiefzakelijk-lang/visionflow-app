@@ -200,3 +200,39 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - A lawyer should set the PDPL breach-notification process and the ID-document retention period;
   the law's detail is still unsettled.
+
+## 2026-12-25 (run 6: stack advisories, runtime guard, request timeout)
+
+### Researched
+- Fastify advisories (our lock file has 5.12.10, so all of these are already fixed here):
+  CVE-2026-133326, authentication bypass when a client disconnects early while an async hook still holds the
+  response (fixed 5.12.9) <https://hol.org/guard/security/cves/CVE-2026-133326-fastify-vulnerable-to-authentication-bypass-via>;
+  CVE-2026-135218, memory amplification from many tiny body chunks, with request timeouts defaulting to 0
+  (fixed 5.12.9) <https://hol.org/guard/security/cves/CVE-2026-135218-fastify-vulnerable-to-denial-of-service-via>;
+  CVE-2026-84469, request validation skipped when a route schema is the boolean `false` (fixed 5.12.2)
+  <https://everycve.com/CVE-2026-84469>. Checked: no route here uses a `false` schema, and our auth hook only
+  sets `req.user` (routes enforce access themselves), so the first one could not skip a check here.
+- Node.js December 2026 security release: CVE-2026-143945, `JSON.parse` memory corruption in Node 26 before
+  26.15.1 (remote crash, code execution shown in a lab); Node 22 and 24 are not affected. Sandbox runs Node 22.24.0.
+  <https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability>
+- Not covered this run: BIMI, provider changelogs and pricing, ASVS (next runs).
+
+### Changed
+- `lib/runtime-guard.ts`: at start-up the API refuses to run in production on Node 26 before 26.15.1 or
+  Fastify before 5.12.9 (development only warns). Rules are a small table to update with new advisories.
+- New setting `REQUEST_TIMEOUT_MS` (default 300000, in `.env.example`): Fastify `requestTimeout` and
+  `connectionTimeout` were 0, so a slow or dribbling client could hold a connection forever. Five minutes still
+  allows large uploads on slow networks.
+- `pnpm db:setup-local` (`tools/setup-local-db.sh`): creates the local Postgres role and two databases, safe to
+  repeat (found-not-built item from runs 4 and 5).
+- Tests: `runtime-guard.test.ts` (patched versions accepted; Node 26.15.0, Fastify 5.12.8 and 4.x, unreadable
+  versions flagged; default timeout and a negative value rejected). No migration, no new secret.
+- Checks: lint, typecheck, shared, mobile and 189 API tests, secret scan and audit pass. No auth or email
+  change, so no live sign-up walk.
+
+### Found, not built
+- `package.json` engines says `node >=20`; it could be pinned to the 22 or 24 LTS line once the host is chosen.
+- A CI step that runs `pnpm audit` on a schedule would catch advisories between runs.
+
+### Needs a human decision
+- When the host is picked, use Node 22 or 24 LTS, not an early Node 26 build.
