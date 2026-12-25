@@ -167,3 +167,36 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - None.
+
+## 2026-12-25 (run 5: finish business-flow limits, PDPL status check)
+
+### Researched
+- UAE PDPL (Federal Decree-Law 45 of 2021): a 9 November 2026 summary says the executive regulations
+  are still not issued, so the breach-notification deadline (Article 9, notify the UAE Data Office)
+  has no fixed number of hours yet. Consent is the default lawful basis (Article 4), people must be
+  told purposes and recipients (Article 13), and processors need contracts (Articles 7, 8).
+  Secondary source, so confidence is medium. <https://orentara.com/en/insights/uae-pdpl-executive-regulations-status>
+- Gmail and Yahoo sender rules (SPF, DKIM, DMARC, one-click unsubscribe, spam rate): only search
+  result titles were readable this run (Google's own page needed an approval nobody could give), so
+  nothing new was concluded. Existing code already sends the one-click unsubscribe headers.
+  <https://support.google.com/a/answer/14229414>
+- Not covered: BIMI, provider changelogs (next run).
+
+### Changed
+- Per-minute limits (times `ROUTE_RATE_LIMIT_SCALE`) on the flows run 4 listed as "not built":
+  `POST /v1/deals/:id/counter` 30, `/deals/:id/accept` 30, `/deals/:id/disputes` 10,
+  `POST /v1/applications/:id/accept` 30, `POST /v1/support/tickets/:id/messages` 30.
+- Test in `apps/api/test/business-flow-limits.test.ts`: the dispute route answers 429 after its limit,
+  and accept (a different route) is not blocked by it. `docs/ARCHITECTURE.md` lists the limits.
+  No migration, setting or secret.
+- Checks: lint, typecheck, shared, mobile and 185 API tests, secret scan and audit pass. No auth or
+  email change, so no live sign-up walk. Local setup needed the Postgres role `cm` (password `cm`)
+  and databases `creator_marketplace` and `creator_marketplace_test`, created by hand.
+
+### Found, not built
+- Limits are still per IP; a per-user key would be fairer on shared mobile networks.
+- A short setup script for the local role and databases would save each run a step.
+
+### Needs a human decision
+- A lawyer should set the PDPL breach-notification process and the ID-document retention period;
+  the law's detail is still unsettled.

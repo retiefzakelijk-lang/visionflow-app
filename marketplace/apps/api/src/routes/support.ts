@@ -81,7 +81,7 @@ export async function supportRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/support/tickets/:id/messages', async (req, reply) => {
+  app.post('/support/tickets/:id/messages', { config: { rateLimit: { max: 30 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const user = requireUser(req);
     const { id } = idParam.parse(req.params);
     const { body } = parse(supportReplySchema, req.body);

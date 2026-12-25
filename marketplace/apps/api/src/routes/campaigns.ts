@@ -157,7 +157,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/applications/:id/accept', async (req) => {
+  app.post('/applications/:id/accept', { config: { rateLimit: { max: 30 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req) => {
     const user = requireRole(req, 'business');
     assertCanTransact(user);
     const { id } = idParam.parse(req.params);

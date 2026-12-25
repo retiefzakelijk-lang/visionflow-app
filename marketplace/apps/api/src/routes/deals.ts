@@ -134,14 +134,14 @@ export async function dealRoutes(app: FastifyInstance) {
     return detail(id, req);
   });
 
-  app.post('/deals/:id/counter', async (req) => {
+  app.post('/deals/:id/counter', { config: { rateLimit: { max: 30 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req) => {
     const user = requireRole(req, 'business', 'creator');
     const { id } = idParam.parse(req.params);
     await counterOffer(ctx, user, id, parse(counterOfferSchema, req.body));
     return detail(id, req);
   });
 
-  app.post('/deals/:id/accept', async (req) => {
+  app.post('/deals/:id/accept', { config: { rateLimit: { max: 30 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req) => {
     const user = requireRole(req, 'business', 'creator');
     const { id } = idParam.parse(req.params);
     const { offerVersionId } = parse(respondOfferSchema, req.body);
@@ -242,7 +242,7 @@ export async function dealRoutes(app: FastifyInstance) {
     return detail(id, req);
   });
 
-  app.post('/deals/:id/disputes', async (req) => {
+  app.post('/deals/:id/disputes', { config: { rateLimit: { max: 10 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = idParam.parse(req.params);
     await openDispute(ctx, requireRole(req, 'business', 'creator'), id, parse(disputeSchema, req.body));
     return detail(id, req);

@@ -37,4 +37,15 @@ describe('limits on sensitive business flows', () => {
     for (let i = 0; i < limit; i++) await call(app, 'GET', '/v1/creators', biz.token);
     expect((await call(app, 'GET', '/v1/creators', biz.token)).status).toBe(429);
   });
+  it('limits dispute opening and offer acceptance on their own routes', async () => {
+    const biz = await register(app, 'business');
+    const id = '00000000-0000-4000-8000-000000000000';
+    for (let i = 0; i < 10 * app.ctx.cfg.ROUTE_RATE_LIMIT_SCALE; i++) {
+      const r = await call(app, 'POST', `/v1/deals/${id}/disputes`, biz.token, {});
+      expect(r.status).not.toBe(429);
+    }
+    expect((await call(app, 'POST', `/v1/deals/${id}/disputes`, biz.token, {})).status).toBe(429);
+    // Negative: using up the dispute limit does not block accepting (separate route counter).
+    expect((await call(app, 'POST', `/v1/deals/${id}/accept`, biz.token, {})).status).not.toBe(429);
+  });
 });
