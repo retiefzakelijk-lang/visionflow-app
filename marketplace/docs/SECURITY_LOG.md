@@ -236,3 +236,36 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - When the host is picked, use Node 22 or 24 LTS, not an early Node 26 build.
+
+## 2026-12-26 (run 7: mobile stack review, per-user rate-limit keys)
+
+### Researched
+- Expo changelog on the React Server Components flaw: only projects using experimental RSC or Server Functions
+  (`react-server-dom-webpack` 19.0.0 to 19.2.1) are affected; client-only Android and iOS apps are not. This app
+  does not use RSC, and the lock file has `expo-router` 6.0.24, which is newer than the patched 6.0.19 and the DoS
+  fix 6.0.23. <https://expo.dev/changelog/mitigating-critical-security-vulnerability-in-react-server-components>
+- OWASP Mobile Top 10 (2024) checklist for React Native fintech apps (secondary source, so treated as a prompt
+  to check, not as a standard): <https://dev.to/fasthedeveloper/owasp-mobile-top-10-for-react-native-fintech-apps-a-practical-implementation-checklist-3hle>,
+  <https://owasp.org/www-project-mobile-top-10/>. Checked against the code: the refresh token is kept in
+  `expo-secure-store` and the access token only in memory (good, M1/M9); web keeps nothing in storage.
+- Not covered this run: BIMI, UAE rules, provider changelogs and pricing, ASVS (next runs). Web search gave only
+  titles for most queries, so no new advisory was found for jose or zod.
+
+### Changed
+- Rate limit counters (`server.ts`) are now per signed-in user (id from a verified token) and per IP for signed-out
+  requests. Many phones share one carrier IP, so one busy user could use up everyone's limit (found-not-built from
+  runs 4 and 5). Sign-up, sign-in, reset and code routes are signed-out calls, so they stay per IP and a new account
+  cannot be used to get around them. No migration, setting or secret.
+- Tests: `rate-limit-key.test.ts` (one user hitting the limit does not block another on the same IP; signed-out
+  requests still limited per IP). `docs/ARCHITECTURE.md` updated.
+- Checks: lint, typecheck, 76 shared, 31 mobile and 191 API tests, secret scan and audit pass. No change to the auth
+  or email code itself, so no live sign-up walk; the integration tests cover those routes.
+
+### Found, not built
+- Mobile has no screen-capture block or app-switcher masking on payment and code screens (M6), no root or jailbreak
+  signal, and no certificate pinning (M5). Pinning needs a rotation plan and a native build, so it needs a decision.
+- A scheduled CI `pnpm audit` would need a workflow file in the repository root `.github`, outside `marketplace/`.
+- `engines.node` is still `>=20`.
+
+### Needs a human decision
+- Whether to add certificate pinning and screen-capture protection in the mobile app before launch.

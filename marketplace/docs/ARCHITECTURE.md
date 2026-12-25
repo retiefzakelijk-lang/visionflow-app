@@ -62,7 +62,7 @@ marketplace/
   the transaction.
 - Background jobs (`src/jobs.ts`, `RUN_JOBS=true`) expire stale offers and escalate overdue reviews
   to staff. They never auto-approve content or release money.
-- Rate limits: global (`RATE_LIMIT_MAX`) and stricter on auth endpoints (`AUTH_RATE_LIMIT_MAX`).
+- Rate limits: global (`RATE_LIMIT_MAX`) and stricter on auth endpoints (`AUTH_RATE_LIMIT_MAX`). Counters are per signed-in user (verified token) and per IP for signed-out requests, so users sharing one mobile-network IP do not block each other, and sign-up, sign-in and reset stay per IP.
   Sensitive business flows have their own per-minute limit (times `ROUTE_RATE_LIMIT_SCALE`): create offer 30, create campaign 20, apply to campaign 30, browse creators 120, counter offer 30, accept offer 30, accept application 30, open dispute 10, support ticket reply 30, plus the earlier ones for checkout, uploads, messages, reports and support.
 
 ### Authentication

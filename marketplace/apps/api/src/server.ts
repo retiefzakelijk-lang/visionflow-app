@@ -145,7 +145,15 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
     credentials: false,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
-  await app.register(rateLimit, { max: cfg.RATE_LIMIT_MAX, timeWindow: '1 minute' });
+  // Counters are kept per signed-in user (id from a verified token), and per IP for everyone else.
+  // Many phones share one carrier IP, so keying signed-in traffic by IP would let one noisy user block
+  // the rest. Sign-up, sign-in, reset and code routes are called without a verified user, so they stay
+  // per IP and a new account cannot be used to dodge their limits.
+  await app.register(rateLimit, {
+    max: cfg.RATE_LIMIT_MAX,
+    timeWindow: '1 minute',
+    keyGenerator: (req) => (req.user ? `u:${req.user.id}` : req.ip),
+  });
 
   app.addHook('onRequest', async (req) => {
     const header = req.headers.authorization;
