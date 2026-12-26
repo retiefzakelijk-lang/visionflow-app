@@ -269,3 +269,31 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Whether to add certificate pinning and screen-capture protection in the mobile app before launch.
+
+## 2026-12-26 (run 8: email authentication check)
+
+### Researched
+- Sender rules for Gmail, Yahoo and Outlook (secondary summary, so treated as a prompt to check): SPF, DKIM and a
+  DMARC record (at least p=none, aligned) are needed for all mail from a domain sending 5,000 or more a day; one-click
+  unsubscribe applies to marketing mail only; keep user-reported spam under 0.3%; Gmail moved from temporary 421
+  deferrals to permanent 550 rejections from November 2025. <https://powerdmarc.com/bulk-email-sender-requirements/>
+  The page's own dates are inconsistent, so confirm against Google's and Yahoo's sender pages before launch.
+- Already in place and checked: one-click unsubscribe headers on product news, signed bounce and complaint webhook,
+  suppression list (migration 0019). Resend webhook search returned only titles, so no new Resend change was found.
+- Not covered this run: BIMI, UAE rules, provider pricing, ASVS (next runs).
+
+### Changed
+- `lib/email-dns.ts` and `pnpm --filter @cm/api email:check-dns <domain> [selector]`: reads public SPF, DKIM and DMARC
+  records and reports missing or unsafe setups (SPF +all or ?all, two records, over 10 lookups, no DMARC, p=none,
+  no report address, empty DKIM key). Sends nothing. Documented in `docs/SECURITY.md`. No migration, setting or secret.
+- Tests: `email-dns.test.ts` (9, with negative cases and a check that bad domains and selectors make no DNS query).
+- Checks: lint, typecheck, 76 shared, 31 mobile and 200 API tests, secret scan and audit pass. No auth or email send
+  code changed, so no live sign-up walk. Local setup needed `pnpm db:setup-local` first.
+
+### Found, not built
+- DMARC lookup does not fall back to the parent domain when the sending domain is a subdomain.
+- DMARC aggregate reports (rua) need a mailbox or a reporting service; nothing reads them yet.
+
+### Needs a human decision
+- Pick the sending domain and publish SPF, DKIM and DMARC for it, then run the check. Start with p=none and move to
+  quarantine or reject once reports look clean.
