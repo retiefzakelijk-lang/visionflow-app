@@ -325,3 +325,34 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Same as run 8: choose the sending domain and publish SPF, DKIM and DMARC. BIMI is optional and paid.
+
+## 2026-12-27 (run 10: webhook receiver hardening)
+
+### Researched
+- OWASP Webhook Security Cheat Sheet: verify the HMAC over the raw body in constant time, reject stale timestamps
+  (about 5 minutes), de-duplicate event IDs, cap the body size, answer floods with 429, return 401 without detail,
+  accept old and new secret during rotation. <https://cheatsheetseries.owasp.org/cheatsheets/Webhook_Security_Cheat_Sheet.html>
+  (fetched through a stored copy; secondary blog posts in the search results were not relied on).
+- Checked against the code. Already good: raw-body HMAC with `timingSafeEqual`, 5-minute timestamp window on Didit and
+  email (Svix) webhooks, payment webhooks idempotent through `provider_events`, generic 401 body.
+- Gap found: all three webhook routes had `rateLimit: false` and the general 1 MiB body limit, so a public caller could
+  make the server hash up to 1 MiB per request without any throttle.
+- Not covered this run: ASVS v5 mapping, UAE rules, provider changelogs and pricing (next runs).
+
+### Changed
+- `routes/webhooks.ts`: payments, Didit and email webhooks now have a per-IP limit (`WEBHOOK_RATE_LIMIT_MAX`, default
+  600 a minute, generous because providers use few addresses and retry on 429) and a body cap
+  (`WEBHOOK_BODY_LIMIT_BYTES`, default 262144, answered with 413). Both settings are in `.env.example` and
+  `docs/ARCHITECTURE.md`. No migration, no new secret.
+- Tests: `webhook-limits.test.ts` (oversized body gets 413; a flood of unsigned calls gets 429 and none is accepted).
+
+### Found, not built
+- Secret rotation overlap: webhook verification accepts one secret only, so rotating `DIDIT_WEBHOOK_SECRET` or
+  `RESEND_WEBHOOK_SECRET` means a short window of rejected events (providers retry). A "previous secret" setting
+  would remove that window.
+- Didit webhooks have no event-ID replay cache (only the 5-minute timestamp window); the handler's effects are
+  idempotent, so the risk is low.
+
+### Needs a human decision
+- Check the real provider payload sizes once Didit is live; raise `WEBHOOK_BODY_LIMIT_BYTES` if a decision payload
+  exceeds 256 KiB. Same decision as before on the sending domain and email DNS.

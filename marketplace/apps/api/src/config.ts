@@ -61,6 +61,14 @@ const schema = z.object({
   ROUTE_RATE_LIMIT_SCALE: z.coerce.number().min(1).default(1),
   /** Longest time a client may take to send one request, in ms. 0 turns the limit off (not advised). Large uploads need minutes on slow networks. */
   REQUEST_TIMEOUT_MS: z.coerce.number().int().min(0).default(300_000),
+  /**
+   * Per-IP limit for provider webhook routes (payments, ID check, email events). These routes are not signed in,
+   * and an HMAC costs CPU, so they are not left unlimited. Providers send from few addresses and retry on 429,
+   * so the default is generous.
+   */
+  WEBHOOK_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(600),
+  /** Largest webhook body accepted, in bytes. Provider events are small JSON; the general limit is 1 MiB. */
+  WEBHOOK_BODY_LIMIT_BYTES: z.coerce.number().int().min(1024).default(262_144),
   /** Per-IP limit for sign-in, registration and code endpoints. */
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
   /** Optional https endpoint that receives scrubbed error reports (monitoring service or chat webhook). */
