@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDkim, checkDmarc, checkEmailDomain, checkSpf, isValidDomain, spfLookupTerms } from '../src/lib/email-dns';
+import { checkDkim, checkDmarc, checkEmailDomain, findDmarcRecords, checkSpf, isValidDomain, spfLookupTerms } from '../src/lib/email-dns';
 
 const levels = (f: { level: string }[]) => f.map((x) => x.level);
 
@@ -68,5 +68,27 @@ describe('checkEmailDomain', () => {
     await expect(checkEmailDomain('example.com', ['a._b'], r)).rejects.toThrow();
     expect(isValidDomain('localhost')).toBe(false);
     expect(calls).toBe(0);
+  });
+});
+
+describe('DMARC parent-domain fallback', () => {
+  const zone: Record<string, string[]> = { '_dmarc.example.com': ['v=DMARC1; p=reject; rua=mailto:r@example.com'] };
+  const resolve = async (n: string) => zone[n] ?? [];
+  it('uses the parent domain record for a subdomain', async () => {
+    expect(await findDmarcRecords('mail.example.com', resolve)).toEqual(zone['_dmarc.example.com']);
+    const f = await checkEmailDomain('mail.example.com', [], resolve);
+    expect(f.filter((x) => x.check === 'dmarc').map((x) => x.level)).toEqual(['ok']);
+  });
+  it('prefers the subdomain own record and never asks above two labels', async () => {
+    const asked: string[] = [];
+    const r = async (n: string) => (asked.push(n), n === '_dmarc.mail.example.com' ? ['v=DMARC1; p=none'] : zone[n] ?? []);
+    expect(await findDmarcRecords('mail.example.com', r)).toEqual(['v=DMARC1; p=none']);
+    asked.length = 0;
+    expect(await findDmarcRecords('example.org', r)).toEqual([]);
+    expect(asked).toEqual(['_dmarc.example.org']);
+  });
+  it('still fails when no level has a record', async () => {
+    const f = await checkEmailDomain('a.b.example.net', [], async () => []);
+    expect(f.find((x) => x.check === 'dmarc')?.level).toBe('fail');
   });
 });

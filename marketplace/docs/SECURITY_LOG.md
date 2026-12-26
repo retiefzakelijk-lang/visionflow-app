@@ -297,3 +297,31 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Pick the sending domain and publish SPF, DKIM and DMARC for it, then run the check. Start with p=none and move to
   quarantine or reject once reports look clean.
+
+## 2026-12-26 (run 9: DMARC parent-domain fallback, BIMI and PDPL review)
+
+### Researched
+- BIMI (logo in the inbox): Gmail shows a verified logo only with DMARC at quarantine or reject (not none) plus a
+  VMC or CMC certificate, which costs money. Web search returned only titles, so details are unchecked. Examples:
+  <https://www.encryptionconsulting.com/bimi-with-vmc-and-cmc/>, <https://dmarcguard.io/blog/bimi-dmarc-requirements/>.
+  Conclusion: not before DMARC is enforced and the sending domain is chosen; it needs a paid certificate.
+- UAE PDPL: titles suggest the Executive Regulations were still not issued in 2026, so breach-notification timing
+  and similar details stay open. Unconfirmed: <https://orentara.com/en/insights/uae-pdpl-executive-regulations-status>,
+  <https://business-ciso.com/blog/uae-pdpl-executive-regulations-status>. A lawyer should confirm.
+- Checked the repo: mobile sign-up password hint already matches the 15-character policy; the sessions and change
+  password screens exist. Setup note: the `add_repo` tool was not offered this run, but the repo was already cloned.
+
+### Changed
+- `lib/email-dns.ts`: `findDmarcRecords` now follows the RFC 7489 parent-domain fallback, so a sending subdomain
+  with no own DMARC record is judged by the parent record (run 8 found-not-built). Stops at two labels. Doc line
+  added to `docs/SECURITY.md`. No migration, setting or secret.
+- Tests: 3 new in `email-dns.test.ts` (parent used; own record preferred and no query above two labels; still fails
+  when no level has a record).
+- Checks: lint, typecheck, shared, mobile and 203 API tests, secret scan and audit pass. No auth or email send code
+  changed, so no live sign-up walk.
+
+### Found, not built
+- DMARC reports (rua) still have no reader. BIMI, certificate pinning and screen-capture masking are still open.
+
+### Needs a human decision
+- Same as run 8: choose the sending domain and publish SPF, DKIM and DMARC. BIMI is optional and paid.

@@ -104,4 +104,4 @@ a set number of working days.
 Gmail, Yahoo and Outlook need SPF, DKIM and a DMARC record for the sending domain. Before launch, and after any
 DNS change, run `pnpm --filter @cm/api email:check-dns <domain> [dkim-selector]` (default selector `resend`). It
 only reads public DNS records, sends nothing, and exits 1 when a record is missing or unsafe (for example SPF `+all`,
-two SPF records, more than 10 SPF lookups, no DMARC, an empty DKIM key). `p=none` is accepted but warned about.
+two SPF records, more than 10 SPF lookups, no DMARC, an empty DKIM key). `p=none` is accepted but warned about. A subdomain without its own DMARC record is checked against the parent domain, as receivers do.

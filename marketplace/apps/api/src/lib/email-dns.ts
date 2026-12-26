@@ -71,6 +71,22 @@ export function checkDmarc(records: string[]): Finding[] {
   return out;
 }
 
+const hasDmarc = (records: string[]) => records.some((r) => /^v=DMARC1\s*(;|$)/i.test(r.trim()));
+
+/**
+ * DMARC lookup with the parent-domain fallback of RFC 7489: if `_dmarc.mail.example.com` has no record, the
+ * receiver uses the one at `_dmarc.example.com`. Without a public suffix list the walk stops at two labels, so
+ * for a name such as `mail.example.co.ae` it also asks `_dmarc.co.ae`, which holds no record and does no harm.
+ */
+export async function findDmarcRecords(domain: string, resolve: TxtResolver): Promise<string[]> {
+  const labels = domain.split('.');
+  for (let i = 0; i <= labels.length - 2; i++) {
+    const records = await resolve(`_dmarc.${labels.slice(i).join('.')}`);
+    if (hasDmarc(records)) return records;
+  }
+  return [];
+}
+
 export async function checkEmailDomain(domain: string, dkimSelectors: string[], resolve: TxtResolver): Promise<Finding[]> {
   const d = domain.trim().toLowerCase();
   if (!isValidDomain(d)) throw new Error('Not a valid domain name');
@@ -82,7 +98,7 @@ export async function checkEmailDomain(domain: string, dkimSelectors: string[], 
       return [];
     }
   };
-  const findings = [...checkSpf(await safe(d)), ...checkDmarc(await safe(`_dmarc.${d}`))];
+  const findings = [...checkSpf(await safe(d)), ...checkDmarc(await findDmarcRecords(d, safe))];
   for (const s of dkimSelectors) {
     findings.push(...checkDkim(s, await safe(`${s}._domainkey.${d}`)));
   }
