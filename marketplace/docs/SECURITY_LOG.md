@@ -385,3 +385,28 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - None new. Earlier items stand: sending domain and email DNS, pinning and screen-capture protection, payload size check once Didit is live.
+
+## 2026-12-27 (run 12: December 2026 Node.js security releases in the runtime guard)
+
+### Researched
+- Node.js December 2026 security releases (22.24.0, 24.24.0, 26.15.x): four high issues (HTTP/2 use-after-free
+  CVE-2026-143941, TLS `socket.authorized` after renegotiation CVE-2026-143942, IPv6 SAN check CVE-2026-143943, PEM
+  passphrase prompt blocking the event loop CVE-2026-143948) and many medium TLS, HTTP/2 and permission-model issues.
+  <https://nodejs.org/en/blog/vulnerability/december-2026-security-releases> (page lists no per-advisory fixed
+  versions, so the first release of each line is used as the minimum).
+- ASVS v5 search returned only titles (<https://softwaremill.com/whats-new-in-asvs-5-0/>); not mapped yet.
+- Not covered this run: ASVS v5 mapping, UAE rules, provider changelogs and pricing.
+
+### Changed
+- `lib/runtime-guard.ts`: the API now refuses to start on Node 22 before 22.24.0, Node 24 before 24.24.0, Node 26
+  before 26.15.1, and on lines with no security support (20, 25 and others). Before, only Node 26 was checked.
+  `engines.node` in `package.json` now matches. Tests updated with negative cases for each line.
+- Checks: lint, typecheck, 76 shared, 31 mobile and 211 API tests, secret scan and audit pass. Auth and email code
+  untouched, so no live sign-up walk. Local Node is 22.24.0.
+
+### Found, not built
+- Didit webhook event-ID replay cache (low risk, idempotent effects). ASVS v5 mapping still open.
+
+### Needs a human decision
+- Make sure the host runs Node 22.24.0, 24.24.0 or 26.15.1 or later, otherwise the API will refuse to start (by design).
+  Earlier items stand.

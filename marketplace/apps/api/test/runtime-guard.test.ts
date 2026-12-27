@@ -8,10 +8,16 @@ describe('runtime guard', () => {
     expect(checkRuntime('v24.24.0', '5.12.10')).toEqual([]);
     expect(checkRuntime('26.15.1', '6.0.0')).toEqual([]);
   });
-  it('flags Node 26 before 26.15.1 but not Node 22 or 24', () => {
+  it('flags each Node line before its December 2026 patched release', () => {
     expect(checkRuntime('26.15.0', '5.12.10').map((p) => p.component)).toEqual(['node']);
     expect(checkRuntime('26.0.0', '5.12.10')).toHaveLength(1);
-    expect(checkRuntime('24.1.0', '5.12.10')).toEqual([]);
+    expect(checkRuntime('24.23.9', '5.12.10')).toHaveLength(1);
+    expect(checkRuntime('22.23.0', '5.12.10')).toHaveLength(1);
+    expect(checkRuntime('22.25.1', '5.12.10')).toEqual([]);
+  });
+  it('flags Node lines that no longer get security fixes', () => {
+    expect(checkRuntime('20.19.0', '5.12.10')).toHaveLength(1);
+    expect(checkRuntime('25.1.0', '5.12.10')).toHaveLength(1);
   });
   it('flags Fastify before 5.12.10 and unreadable versions', () => {
     expect(checkRuntime('22.24.0', '5.12.9').map((p) => p.component)).toEqual(['fastify']);

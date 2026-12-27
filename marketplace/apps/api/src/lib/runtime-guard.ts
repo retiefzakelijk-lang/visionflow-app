@@ -18,7 +18,14 @@ export function checkRuntime(nodeVersion: string, fastifyVersion: string): Runti
   const n = parse(nodeVersion);
   // CVE-2026-143945: JSON.parse memory corruption in the V8 shipped with Node 26 before 26.15.1.
   if (!n) out.push({ component: 'node', version: nodeVersion, advisory: 'unreadable Node.js version', fix: 'use a supported Node.js release' });
-  else if (n[0] === 26 && lt(n, [26, 15, 1])) out.push({ component: 'node', version: nodeVersion, advisory: 'CVE-2026-143945 (JSON.parse memory corruption)', fix: 'Node.js 26.15.1 or later, or Node.js 22 or 24' });
+  else {
+    // December 2026 Node.js security releases (HTTP/2 use-after-free, TLS authorisation and identity checks, and others):
+    // the first patched release of each supported line. Lines outside 22, 24 and 26 get no security fixes any more.
+    const minimum: Record<number, [number, number, number]> = { 22: [22, 24, 0], 24: [24, 24, 0], 26: [26, 15, 1] };
+    const min = minimum[n[0]];
+    if (!min) out.push({ component: 'node', version: nodeVersion, advisory: 'Node.js line without security support (December 2026 advisories are not fixed there)', fix: 'use Node.js 22.24.0, 24.24.0 or 26.15.1 or later' });
+    else if (lt(n, min)) out.push({ component: 'node', version: nodeVersion, advisory: 'December 2026 Node.js security releases (CVE-2026-143941 HTTP/2 use-after-free, CVE-2026-143942 and CVE-2026-143943 TLS checks, CVE-2026-143945 JSON.parse on Node 26)', fix: `Node.js ${min.join('.')} or later` });
+  }
   const f = parse(fastifyVersion);
   // CVE-2026-133326 (auth bypass on early client disconnect) and CVE-2026-135218 (memory amplification), fixed in 5.12.9, and a
   // denial of service through streams left open after an HTTP/2 stream reset, fixed in 5.12.10.
