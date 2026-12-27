@@ -33,12 +33,16 @@ const schema = z.object({
   EMAIL_REPLY_TO: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(5).optional()),
   /** Signing secret of the Resend webhook (starts with whsec_). A server secret. Bounces and spam complaints need it. */
   RESEND_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(16).optional()),
+  /** Old Resend webhook secret, kept only while rotating (remove it after a day). Needs RESEND_WEBHOOK_SECRET too. */
+  RESEND_WEBHOOK_SECRET_PREVIOUS: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(16).optional()),
   /** Refuse passwords found in public breach data (Have I Been Pwned range service, only a 5 character hash prefix is sent). */
   PASSWORD_BREACH_CHECK: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Didit hosted ID check. Set all three or none. Server secrets, only in the host's secret store. */
   DIDIT_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10).optional()),
   DIDIT_WORKFLOW_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
   DIDIT_WEBHOOK_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
+  /** Old Didit webhook secret, kept only while rotating (remove it after a day). Needs DIDIT_WEBHOOK_SECRET too. */
+  DIDIT_WEBHOOK_SECRET_PREVIOUS: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
   /** Where Didit sends the person after the check, so the app can reopen. */
   DIDIT_RETURN_URL: z.string().default('zinfluence://legal'),
   PHONE_DRIVER: z.enum(['log', 'twilio']).default('log'),
@@ -149,6 +153,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const didit = [cfg.DIDIT_API_KEY, cfg.DIDIT_WORKFLOW_ID, cfg.DIDIT_WEBHOOK_SECRET].filter(Boolean).length;
   if (didit !== 0 && didit !== 3) {
     throw new Error('DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_WEBHOOK_SECRET must all be set, or none');
+  }
+  for (const [name, cur, prev] of [
+    ['RESEND_WEBHOOK_SECRET', cfg.RESEND_WEBHOOK_SECRET, cfg.RESEND_WEBHOOK_SECRET_PREVIOUS],
+    ['DIDIT_WEBHOOK_SECRET', cfg.DIDIT_WEBHOOK_SECRET, cfg.DIDIT_WEBHOOK_SECRET_PREVIOUS],
+  ] as const) {
+    if (prev && !cur) throw new Error(`${name}_PREVIOUS needs ${name} to be set`);
+    if (prev && prev === cur) throw new Error(`${name}_PREVIOUS must differ from ${name}`);
   }
   if (cfg.UAEPASS_MODE !== 'off' && (!cfg.UAEPASS_CLIENT_ID || !cfg.UAEPASS_CLIENT_SECRET)) {
     throw new Error('UAEPASS_CLIENT_ID and UAEPASS_CLIENT_SECRET are required when UAEPASS_MODE is not "off"');

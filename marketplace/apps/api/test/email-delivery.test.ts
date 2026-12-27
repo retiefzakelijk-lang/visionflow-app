@@ -6,6 +6,7 @@ import { unsubscribeUrl } from '../src/services/engagement';
 
 const SECRET = 'whsec_' + Buffer.from('test-webhook-secret-0123456789ab').toString('base64');
 process.env.RESEND_WEBHOOK_SECRET = SECRET;
+const OLD_SECRET = 'whsec_' + Buffer.from('retired-secret-0123456789abcdef').toString('base64');
 
 let app: FastifyInstance;
 beforeAll(async () => { app = await setupApp(); });
@@ -25,6 +26,24 @@ async function hook(event: unknown, headers?: Record<string, string>) {
 }
 const mailTo = (to: string, template: string, body = 'Your code is 111222') => app.ctx.email.send({ to, template, subject: 'S', body });
 const statuses = async (to: string) => (await app.ctx.db.sql.many<{ template: string; status: string }>(`SELECT template, status FROM outbound_messages WHERE recipient=$1 ORDER BY created_at`, [to])).map((r) => `${r.template}:${r.status}`);
+
+describe('email webhook secret rotation', () => {
+  it('accepts the previous secret only while it is configured', async () => {
+    const ev = { type: 'email.delivered', data: { email_id: 'rot-1', to: ['rot@test.example'] } };
+    const body = JSON.stringify(ev);
+    const send = () => app.inject({ method: 'POST', url: '/v1/webhooks/email', headers: sign(body, { secret: OLD_SECRET }), payload: body });
+    expect((await send()).statusCode).toBe(401);
+    const cfg = app.ctx.cfg as { RESEND_WEBHOOK_SECRET_PREVIOUS?: string };
+    cfg.RESEND_WEBHOOK_SECRET_PREVIOUS = OLD_SECRET;
+    try {
+      expect((await send()).statusCode).toBe(200);
+      expect((await hook(ev)).status).toBe(200);
+    } finally {
+      cfg.RESEND_WEBHOOK_SECRET_PREVIOUS = undefined;
+    }
+    expect((await send()).statusCode).toBe(401);
+  });
+});
 
 describe('email provider webhook', () => {
   it('refuses unsigned, wrongly signed and stale messages, and changes nothing', async () => {

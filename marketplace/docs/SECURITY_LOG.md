@@ -356,3 +356,32 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Check the real provider payload sizes once Didit is live; raise `WEBHOOK_BODY_LIMIT_BYTES` if a decision payload
   exceeds 256 KiB. Same decision as before on the sending domain and email DNS.
+
+## 2026-12-27 (run 11: webhook secret rotation overlap, Fastify guard)
+
+### Researched
+- Zero-downtime webhook secret rotation: providers sign with old and new secrets during an overlap and receivers
+  should accept either until the old one is retired. <https://www.svix.com/blog/zero-downtime-secret-rotation-webhooks>
+  (search titles only; the rule matches run 10's finding). The Svix verifier here already accepts several `v1` signatures.
+- Fastify advisories: search titles list a denial of service from streams left open after an HTTP/2 stream reset,
+  fixed in 5.12.10 (secondary source: <https://patchstack.com/database/npm/plugin/fastify/vulnerability/npm-fastify-vulnerable-to-denial-of-service-via-stream-payloads-leaked-after-an-http-2-stream-reset>).
+  The lock file already resolves Fastify 5.12.10. Details not confirmed against the official advisory.
+- Not covered this run: ASVS v5 mapping, UAE rules, provider changelogs and pricing (next runs).
+
+### Changed
+- Optional `RESEND_WEBHOOK_SECRET_PREVIOUS` and `DIDIT_WEBHOOK_SECRET_PREVIOUS`: while set, reports signed with the
+  old secret are still accepted, so a rotation loses no bounce, complaint or ID check result. Both secrets are always
+  checked, so timing does not reveal which matched. Startup fails if a previous value is set without the current one
+  or equals it. Documented in `.env.example`, `docs/SECRETS_ROTATION.md` and `docs/ARCHITECTURE.md`. No migration.
+- Runtime guard now requires Fastify 5.12.10 or later (was 5.12.9); test updated.
+- Tests: email webhook rotation (old secret refused, accepted only while configured, refused again after removal),
+  Didit previous secret (third secret always refused), config refusals for equal or orphaned previous secret.
+- Checks: lint, typecheck, 76 shared, 31 mobile and 210 API tests, secret scan and audit pass. Only webhook
+  verification changed, not sign-up, codes or sending, so no live sign-up walk.
+
+### Found, not built
+- Didit webhooks still have no event-ID replay cache (idempotent effects, low risk).
+- `pnpm audit` reports phone-build-tooling-only advisories (domutils, image-size, tar); not in the API runtime.
+
+### Needs a human decision
+- None new. Earlier items stand: sending domain and email DNS, pinning and screen-capture protection, payload size check once Didit is live.

@@ -95,7 +95,7 @@ export function buildContext(cfg: Config, log: AppContext['log']): AppContext {
     licenceCheck: new NoLicenceCheck(),
     identityCheck: new NoIdentityCheck(),
     licenceReader: cfg.ANTHROPIC_API_KEY ? new ClaudeLicenceReader(cfg.ANTHROPIC_API_KEY) : null,
-    didit: cfg.DIDIT_API_KEY ? new DiditClient({ apiKey: cfg.DIDIT_API_KEY, workflowId: cfg.DIDIT_WORKFLOW_ID!, webhookSecret: cfg.DIDIT_WEBHOOK_SECRET! }) : null,
+    didit: cfg.DIDIT_API_KEY ? new DiditClient({ apiKey: cfg.DIDIT_API_KEY, workflowId: cfg.DIDIT_WORKFLOW_ID!, webhookSecret: cfg.DIDIT_WEBHOOK_SECRET!, previousWebhookSecret: cfg.DIDIT_WEBHOOK_SECRET_PREVIOUS }) : null,
     push: cfg.PUSH_DRIVER === 'expo' ? new ExpoPushProvider() : new LogPushProvider(log.info),
     signer: new UrlSigner(cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_API_URL),
     spell: new HunspellSpellChecker(),

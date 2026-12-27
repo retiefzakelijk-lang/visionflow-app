@@ -13,6 +13,8 @@ export interface DiditConfig {
   apiKey: string;
   workflowId: string;
   webhookSecret: string;
+  /** Old secret, accepted only while a rotation is in progress. */
+  previousWebhookSecret?: string;
 }
 
 export interface DiditSession {
@@ -73,10 +75,14 @@ export class DiditClient {
   verifyWebhook(rawBody: string, headers: { signature?: string; timestamp?: string }, now = Date.now()): boolean {
     const ts = Number(headers.timestamp);
     if (!headers.signature || !Number.isFinite(ts) || Math.abs(now / 1000 - ts) > 300) return false;
-    const expected = createHmac('sha256', this.cfg.webhookSecret).update(rawBody).digest('hex');
-    const a = Buffer.from(expected);
     const b = Buffer.from(headers.signature);
-    return a.length === b.length && timingSafeEqual(a, b);
+    let ok = false;
+    for (const secret of [this.cfg.webhookSecret, this.cfg.previousWebhookSecret]) {
+      if (!secret) continue;
+      const a = Buffer.from(createHmac('sha256', secret).update(rawBody).digest('hex'));
+      if (a.length === b.length && timingSafeEqual(a, b)) ok = true;
+    }
+    return ok;
   }
 }
 

@@ -27,11 +27,11 @@ Never into chat, email, a ticket, a screenshot, the repository, the phone app or
 | `DATABASE_URL` password | Database access | Full data access | Change in the database and the secret store, then restart |
 | `UAEPASS_CLIENT_SECRET` | UAE PASS sign-in | Someone can impersonate the app to UAE PASS | Ask the UAE PASS onboarding team to reissue |
 | `RESEND_API_KEY` | Sending sign-up codes and notification email | Someone can send email as our domain | Create a new key in Resend, update the secret store, restart, delete the old key |
-| `RESEND_WEBHOOK_SECRET` | Checking that bounce and spam complaint reports really come from Resend | Someone could forge reports and stop mail to chosen addresses | Roll the secret in the Resend webhook settings, update the secret store, restart |
+| `RESEND_WEBHOOK_SECRET` | Checking that bounce and spam complaint reports really come from Resend | Someone could forge reports and stop mail to chosen addresses | Roll the secret in the Resend webhook settings, put the old value in `RESEND_WEBHOOK_SECRET_PREVIOUS` and the new one in `RESEND_WEBHOOK_SECRET`, restart, remove the previous value after a day |
 | `ANTHROPIC_API_KEY` | Reading uploaded trade licences, and the optional AI helpers | Someone can spend our balance and read what we send for reading | Create a new key in the Claude Console, update the secret store, restart, delete the old key |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Text and WhatsApp codes (later) | Someone can send messages at our cost | Rotate the auth token in the Twilio console, update the secret store, restart |
 | `ERROR_WEBHOOK_URL` | Receives scrubbed error reports | Someone can read error reports or post fake ones | Create a new webhook at the receiving service, update the secret store, restart, delete the old one |
-| `DIDIT_WEBHOOK_SECRET` | Checking that ID check results really come from Didit | Someone could fake a result | Rotate in Didit, update the secret store, restart |
+| `DIDIT_WEBHOOK_SECRET` | Checking that ID check results really come from Didit | Someone could fake a result | Rotate in Didit, put the old value in `DIDIT_WEBHOOK_SECRET_PREVIOUS` and the new one in `DIDIT_WEBHOOK_SECRET`, restart, remove the previous value after a day |
 | `DIDIT_API_KEY` | ID and face checks (planned) | Someone can start checks on our account and read results | Create a new key in Didit, update the secret store, restart, delete the old key |
 | Payment provider keys and webhook secret | Payments | Forged payments or paid refunds | Roll in the provider dashboard, update the secret store, restart |
 | Messaging provider key (SMS, WhatsApp) | Sending codes | Abuse and cost | Roll in the dashboard, update, restart |
@@ -50,6 +50,11 @@ any change of staff with access. Put the dates in a calendar.
    re-encryption step first.
 4. Revoke the old value at the provider, or remove it from the secret store.
 5. Write down the date and who did it.
+
+Webhook secrets (`RESEND_WEBHOOK_SECRET`, `DIDIT_WEBHOOK_SECRET`) have an overlap setting so no report is lost while
+the provider switches: put the old value in the matching `*_PREVIOUS` setting, the new value in the main one, restart,
+and remove the `*_PREVIOUS` value after about a day. The server refuses to start if a previous value is set without a
+current one, or equals it.
 
 ## If a secret may have leaked
 

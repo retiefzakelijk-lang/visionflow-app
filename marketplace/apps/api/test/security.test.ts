@@ -181,6 +181,9 @@ describe('production start-up checks', () => {
   it('starts with real settings', () => {
     expect(loadConfig(good).NODE_ENV).toBe('production');
   });
+  it('starts during a webhook secret rotation', () => {
+    expect(loadConfig({ ...good, RESEND_WEBHOOK_SECRET_PREVIOUS: 'whsec_' + 'm'.repeat(30) } as NodeJS.ProcessEnv).RESEND_WEBHOOK_SECRET_PREVIOUS).toBeDefined();
+  });
   it.each([
     ['placeholder secret', { JWT_SECRET: 'change-me-to-at-least-32-random-characters' }, /placeholder/],
     ['short storage secret', { STORAGE_SIGNING_SECRET: 'short-secret-16ch' }, /at least 32/],
@@ -189,6 +192,8 @@ describe('production start-up checks', () => {
     ['missing encryption key', { DATA_ENCRYPTION_KEY: undefined }, /DATA_ENCRYPTION_KEY/],
     ['missing database', { DATABASE_URL: undefined }, /DATABASE_URL/],
     ['no email webhook secret', { RESEND_WEBHOOK_SECRET: undefined }, /RESEND_WEBHOOK_SECRET/],
+    ['previous email secret equal to the current one', { RESEND_WEBHOOK_SECRET_PREVIOUS: 'whsec_' + 'k'.repeat(30) }, /must differ/],
+    ['previous email secret without a current one', { RESEND_WEBHOOK_SECRET: undefined, RESEND_WEBHOOK_SECRET_PREVIOUS: 'whsec_' + 'm'.repeat(30) }, /RESEND_WEBHOOK_SECRET/],
     ['no breached password check', { PASSWORD_BREACH_CHECK: 'false' }, /PASSWORD_BREACH_CHECK/],
     ['development database password', { DATABASE_URL: 'postgres://cm:cm@db:5432/x' }, /development password/],
     ['plain http API', { PUBLIC_API_URL: 'http://api.example-marketplace.ae' }, /https/],

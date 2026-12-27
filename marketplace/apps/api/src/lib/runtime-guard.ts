@@ -20,9 +20,10 @@ export function checkRuntime(nodeVersion: string, fastifyVersion: string): Runti
   if (!n) out.push({ component: 'node', version: nodeVersion, advisory: 'unreadable Node.js version', fix: 'use a supported Node.js release' });
   else if (n[0] === 26 && lt(n, [26, 15, 1])) out.push({ component: 'node', version: nodeVersion, advisory: 'CVE-2026-143945 (JSON.parse memory corruption)', fix: 'Node.js 26.15.1 or later, or Node.js 22 or 24' });
   const f = parse(fastifyVersion);
-  // CVE-2026-133326 (auth bypass on early client disconnect) and CVE-2026-135218 (memory amplification), fixed in 5.12.9.
+  // CVE-2026-133326 (auth bypass on early client disconnect) and CVE-2026-135218 (memory amplification), fixed in 5.12.9, and a
+  // denial of service through streams left open after an HTTP/2 stream reset, fixed in 5.12.10.
   if (!f) out.push({ component: 'fastify', version: fastifyVersion, advisory: 'unreadable Fastify version', fix: 'reinstall dependencies' });
-  else if (f[0] < 5 || lt(f, [5, 12, 9])) out.push({ component: 'fastify', version: fastifyVersion, advisory: 'CVE-2026-133326 and CVE-2026-135218', fix: 'Fastify 5.12.9 or later' });
+  else if (f[0] < 5 || lt(f, [5, 12, 10])) out.push({ component: 'fastify', version: fastifyVersion, advisory: 'CVE-2026-133326, CVE-2026-135218 and the HTTP/2 stream reset denial of service', fix: 'Fastify 5.12.10 or later' });
   return out;
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AppContext } from '../context';
-import { verifySvix } from '../lib/svix';
+import { verifySvixAny } from '../lib/svix';
 
 const eventSchema = z.object({
   type: z.string().max(80),
@@ -26,7 +26,7 @@ export async function handleEmailWebhook(
   headers: { id?: string; timestamp?: string; signature?: string },
 ): Promise<EmailEventResult | 'invalid'> {
   const secret = ctx.cfg.RESEND_WEBHOOK_SECRET;
-  if (!secret || !verifySvix(secret, headers, rawBody)) return 'invalid';
+  if (!secret || !verifySvixAny([secret, ctx.cfg.RESEND_WEBHOOK_SECRET_PREVIOUS], headers, rawBody)) return 'invalid';
   let parsed: z.infer<typeof eventSchema>;
   try {
     parsed = eventSchema.parse(JSON.parse(rawBody));

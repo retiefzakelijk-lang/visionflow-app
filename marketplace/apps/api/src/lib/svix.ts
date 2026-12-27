@@ -19,3 +19,13 @@ export function verifySvix(secret: string, headers: { id?: string; timestamp?: s
   }
   return false;
 }
+
+/**
+ * Same check, but accepts the current secret and, during a rotation, the previous one. Both are always tried so the
+ * time taken does not show which one matched.
+ */
+export function verifySvixAny(secrets: Array<string | undefined>, headers: { id?: string; timestamp?: string; signature?: string }, rawBody: string, nowMs = Date.now()): boolean {
+  let ok = false;
+  for (const s of secrets) if (s && verifySvix(s, headers, rawBody, nowMs)) ok = true;
+  return ok;
+}

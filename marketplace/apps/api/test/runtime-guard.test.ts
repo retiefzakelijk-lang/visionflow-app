@@ -5,7 +5,7 @@ import { loadConfig } from '../src/config';
 describe('runtime guard', () => {
   it('accepts patched runtimes', () => {
     expect(checkRuntime('22.24.0', '5.12.10')).toEqual([]);
-    expect(checkRuntime('v24.24.0', '5.12.9')).toEqual([]);
+    expect(checkRuntime('v24.24.0', '5.12.10')).toEqual([]);
     expect(checkRuntime('26.15.1', '6.0.0')).toEqual([]);
   });
   it('flags Node 26 before 26.15.1 but not Node 22 or 24', () => {
@@ -13,7 +13,8 @@ describe('runtime guard', () => {
     expect(checkRuntime('26.0.0', '5.12.10')).toHaveLength(1);
     expect(checkRuntime('24.1.0', '5.12.10')).toEqual([]);
   });
-  it('flags Fastify before 5.12.9 and unreadable versions', () => {
+  it('flags Fastify before 5.12.10 and unreadable versions', () => {
+    expect(checkRuntime('22.24.0', '5.12.9').map((p) => p.component)).toEqual(['fastify']);
     expect(checkRuntime('22.24.0', '5.12.8').map((p) => p.component)).toEqual(['fastify']);
     expect(checkRuntime('22.24.0', '4.29.0')).toHaveLength(1);
     expect(checkRuntime('weird', 'also-weird')).toHaveLength(2);

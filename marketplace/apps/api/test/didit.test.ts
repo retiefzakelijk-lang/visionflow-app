@@ -31,6 +31,20 @@ describe('didit', () => {
     expect(c.verifyWebhook(body, { signature: sig, timestamp: String(now / 1000 - 400) }, now)).toBe(false);
     expect(c.verifyWebhook(body, { timestamp: ts }, now)).toBe(false);
   });
+  it('accepts the previous secret only while one is configured', () => {
+    const body = '{"session_id":"s1"}';
+    const now = Date.now();
+    const ts = String(Math.floor(now / 1000));
+    const oldSig = createHmac('sha256', 'old-secret').update(body).digest('hex');
+    const noOld = new DiditClient(cfg, (async () => new Response('{}')) as typeof fetch);
+    const withOld = new DiditClient({ ...cfg, previousWebhookSecret: 'old-secret' }, (async () => new Response('{}')) as typeof fetch);
+    expect(noOld.verifyWebhook(body, { signature: oldSig, timestamp: ts }, now)).toBe(false);
+    expect(withOld.verifyWebhook(body, { signature: oldSig, timestamp: ts }, now)).toBe(true);
+    const newSig = createHmac('sha256', cfg.webhookSecret).update(body).digest('hex');
+    expect(withOld.verifyWebhook(body, { signature: newSig, timestamp: ts }, now)).toBe(true);
+    const otherSig = createHmac('sha256', 'third-secret').update(body).digest('hex');
+    expect(withOld.verifyWebhook(body, { signature: otherSig, timestamp: ts }, now)).toBe(false);
+  });
   it('sends the key only as a header and hides provider errors', async () => {
     let seen: RequestInit | undefined;
     const c = new DiditClient(cfg, (async (_u: unknown, init?: RequestInit) => {
