@@ -93,3 +93,65 @@ export async function deleteAccount(ctx: AppContext, user: AuthUser, ip: string 
   });
   for (const d of docs) await ctx.storage.remove(d.storage_key);
 }
+
+export type DataExportInput = { password?: string };
+
+/**
+ * Self service copy of the person's own data (UAE PDPL right of access and portability).
+ * Explicit column lists only, so a secret column added later can never leak into the file. Holds the
+ * person's own records: no other user's details, no password hash, MFA secret or token, no ID images.
+ * Needs the password again (a stolen session must not be able to take the whole file).
+ */
+export async function exportAccountData(ctx: AppContext, user: AuthUser, ip: string | undefined, input: DataExportInput) {
+  const row = await ctx.db.sql.one<{ password_hash: string | null; status: string }>(
+    `SELECT password_hash, status FROM users WHERE id=$1`,
+    [user.id],
+  );
+  if (row.status === 'deleted') throw new AppError(409, 'ALREADY_DELETED', 'This account is already deleted.');
+  if (row.password_hash) {
+    const ok = await verifyPassword(input.password ?? '', row.password_hash);
+    if (!ok) throw new AppError(403, 'PASSWORD_INVALID', 'The password is not correct.');
+  }
+  const s = ctx.db.sql;
+  const account = await s.one(
+    `SELECT id, email, full_name, phone, role, status, email_verified_at, phone_verified_at, marketing_consent,
+            terms_accepted_at, mfa_enabled_at IS NOT NULL AS mfa_enabled, created_at
+       FROM users WHERE id=$1`,
+    [user.id],
+  );
+  const business = await s.maybe(
+    `SELECT id, business_name, business_type, description, website_url, instagram_handle, tiktok_handle, emirate, city, area,
+            business_email, business_phone, trade_licence_number, status, verification_status, marketing_goal, created_at
+       FROM business_profiles WHERE owner_user_id=$1`,
+    [user.id],
+  );
+  const creator = await s.maybe(
+    `SELECT id, display_name, legal_name, bio, emirate, city, languages, available_for_work, profile_status, permit_status, created_at
+       FROM creator_profiles WHERE user_id=$1`,
+    [user.id],
+  );
+  const profileIds = [(business as { id?: string } | null)?.id, (creator as { id?: string } | null)?.id].filter((x): x is string => !!x);
+  const deals = profileIds.length
+    ? await s.many(
+        `SELECT reference, status, delivery_mode, agreed_price, agreed_at, funded_at, completed_at, created_at
+           FROM deals WHERE business_id = ANY($1::uuid[]) OR creator_id = ANY($1::uuid[]) ORDER BY created_at`,
+        [profileIds],
+      )
+    : [];
+  const social = creator
+    ? await s.many(`SELECT platform, handle, profile_url, created_at FROM social_accounts WHERE creator_id=$1`, [(creator as { id: string }).id])
+    : [];
+  const messages = await s.many(`SELECT conversation_id, kind, body, created_at FROM messages WHERE sender_user_id=$1 ORDER BY created_at`, [user.id]);
+  const terms = await s.many(`SELECT document, version, context, accepted_at FROM terms_acceptances WHERE user_id=$1 ORDER BY accepted_at`, [user.id]);
+  const tickets = await s.many(`SELECT reference, subject, category, status, created_at FROM support_tickets WHERE requester_user_id=$1 ORDER BY created_at`, [user.id]);
+  const prefs = await s.maybe(`SELECT push, email FROM notification_preferences WHERE user_id=$1`, [user.id]);
+  const assistant = await s.many(`SELECT role, content, created_at FROM assistant_messages WHERE user_id=$1 ORDER BY created_at`, [user.id]);
+
+  await audit(s, { id: user.id, role: user.role, ip }, 'user.data_exported', 'user', user.id);
+  return {
+    generatedAt: new Date().toISOString(),
+    note: 'A copy of the personal data this account holds about you. Payment, ledger and audit records we must keep by law, and ID document images, are not in this file; contact support to ask about them.',
+    account, business, creator, socialAccounts: social, deals, messages, termsAcceptances: terms, supportTickets: tickets,
+    notificationPreferences: prefs, assistantMessages: assistant,
+  };
+}

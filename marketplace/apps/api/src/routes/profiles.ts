@@ -15,7 +15,7 @@ import {
 import { audit } from '../lib/audit';
 import { track } from '../lib/analytics';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors';
-import { deleteAccount } from '../services/account';
+import { deleteAccount, exportAccountData } from '../services/account';
 import { checkUnsubscribeToken, unsubscribeUser } from '../services/engagement';
 import { payoutOnboarding } from '../services/payments';
 import {
@@ -407,6 +407,12 @@ export async function profileRoutes(app: FastifyInstance) {
       message:
         'We received your deletion request. Our team will confirm within the retention rules agreed with legal counsel. Financial records are kept as required by law.',
     };
+  });
+
+  app.post('/me/data-export', { config: { rateLimit: { max: 3, timeWindow: '1 hour' } } }, async (req) => {
+    const user = requireUser(req);
+    const input = parse(z.object({ password: z.string().max(200).optional() }).strict(), req.body);
+    return exportAccountData(ctx, user, req.ip, input);
   });
 
   app.post('/me/delete-account', { config: { rateLimit: { max: ctx.cfg.AUTH_RATE_LIMIT_MAX, timeWindow: '1 minute' } } }, async (req, reply) => {

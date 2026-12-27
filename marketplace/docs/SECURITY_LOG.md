@@ -410,3 +410,34 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Make sure the host runs Node 22.24.0, 24.24.0 or 26.15.1 or later, otherwise the API will refuse to start (by design).
   Earlier items stand.
+
+## 2026-12-28 (run 13: UAE PDPL right of access, zod advisory check)
+
+### Researched
+- UAE PDPL (Federal Decree-Law 45 of 2021): a controller must report a breach to the UAE Data Office and tell affected
+  people when privacy is at risk; the law says "immediately" and the time limit sits in Executive Regulations that one
+  source could not confirm as published (72 hours seen elsewhere comes from other regimes).
+  <https://solassecurity.com/insights/personal-data-breach-notification-under-the-uae-pdpl-what-to-file-and-when/>
+  Other PDPL guides found (not read in full): <https://itsecnow.com/regulators/pdpl-executive-regulations-2026>,
+  <https://orentara.com/en/insights/uae-pdpl-executive-regulations-status>. Data subject rights page not confirmed.
+- zod advisory GHSA-mrhx-c7xc-m3w5 (high, heavy resource use on large arrays, fixed in 4.6.6):
+  <https://github.com/expo/expo/issues/52470>. Lock file already resolves zod 4.6.7, so not affected.
+- Not covered this run: ASVS v5 mapping (search returned only 4.0 pages), provider changelogs and pricing.
+
+### Changed
+- New `POST /v1/me/data-export` (service `exportAccountData`): the signed-in person gets a JSON copy of their own data
+  (account, profile, social accounts, deals summary, own messages, terms accepted, tickets, notification settings,
+  assistant chat). Needs the password again, limited to 3 an hour, audited as `user.data_exported`. Explicit column
+  lists, so no password hash, MFA secret, tokens, other users' data or ID images. Payment, ledger and audit records
+  are not included and the file says so. No migration, no new setting or secret.
+- Tests: `data-export.test.ts` (no token 401, wrong or missing password 403, unknown field 400, own data only and no
+  secrets, audit row, fourth call in an hour 429).
+- Checks: lint, typecheck, shared, mobile and 214 API tests, secret scan and audit pass. Auth and email untouched, so
+  no live sign-up walk.
+
+### Found, not built
+- Mobile "Download my data" button on the account screen (the API is ready). Didit event-ID replay cache. ASVS v5 mapping.
+
+### Needs a human decision
+- Whether the export should also hold payment and payout history (needs legal advice on what the person may receive),
+  and who is named as PDPL contact for breach reports. Earlier items stand.
