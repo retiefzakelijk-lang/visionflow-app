@@ -16,6 +16,7 @@ export const TICKET_CATEGORIES = [
   { value: 'content', label: 'Content' },
   { value: 'payouts', label: 'Payouts' },
   { value: 'disputes', label: 'Disputes' },
+  { value: 'privacy', label: 'My personal data' },
   { value: 'other', label: 'Something else' },
 ] as const;
 

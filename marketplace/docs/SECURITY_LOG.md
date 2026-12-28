@@ -500,3 +500,34 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Same as before (payment history in the export, PDPL breach contact, sending domain DNS).
+
+## 2026-12-29 (run 16: personal data requests, UAE SMS and PDPL review)
+
+### Researched
+- UAE PDPL (Federal Decree-Law 45 of 2021): still no Executive Regulations as of a 9 November 2026 summary. The law already
+  expects access, correction, erasure, restriction and objection handling (Articles 13 to 17), a notice of purposes, processor
+  contracts, and breach reports to the UAE Data Office. No fixed response deadline or breach timing until the Regulations
+  issue; six months to comply after that. Vendor blog, medium confidence; article numbers need a lawyer's check against the
+  official text. <https://orentara.com/en/insights/uae-pdpl-executive-regulations-status>
+- UAE SMS: vendor pages say SMS to UAE numbers needs a sender ID registered with TDRA through Etisalat or du, with Arabic and
+  English templates approved separately, and unregistered senders are blocked. Vendor marketing, not the regulator; nothing
+  found on OTP-specific exemptions. <https://www.messagecentral.com/blog/sms-otp-uae>
+- Not covered this run: UAE PASS and Central Bank rules, Resend/Twilio/Expo changelogs and pricing, ASVS v5 mapping.
+  Searches returned titles only for most pages, so depth was limited.
+
+### Changed
+- New support category `privacy` ("My personal data") for correction, restriction, objection and other PDPL requests.
+  These tickets open as `escalated`, so a person sees them first, like payments, payouts and disputes. Access (run 13) and
+  erasure (delete account) already had their own screens. No migration (category is a text column), no setting, no secret.
+- Mobile ticket form shows the new category; label helper test extended.
+- Tests: `privacy-tickets.test.ts` (privacy ticket escalated; account ticket stays open; unknown category 400; no token 401).
+- Checks: lint, typecheck, 76 shared, 34 mobile and 218 API tests, secret scan and audit pass. Test databases had to be
+  recreated with `pnpm db:setup-local`. Auth and email untouched, so no live sign-up walk.
+
+### Found, not built
+- No target response time or staff queue filter for privacy tickets yet (needs the legal deadline). Admin console list was
+  not changed. TDRA sender ID status for OTP SMS is a provider and owner task.
+
+### Needs a human decision
+- Confirm with the TDRA or the SMS provider that the OTP sender ID is registered before launch in the UAE.
+- A lawyer should confirm PDPL response times for data requests, and who is the PDPL contact. Earlier items stand.

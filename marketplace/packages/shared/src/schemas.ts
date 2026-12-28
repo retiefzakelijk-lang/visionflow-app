@@ -425,7 +425,7 @@ export const reportSchema = z.object({
 
 export const supportTicketSchema = z.object({
   subject: trimmed(140).min(4),
-  category: z.enum(['account', 'creator_profiles', 'offers', 'payments', 'content', 'payouts', 'disputes', 'other']),
+  category: z.enum(['account', 'creator_profiles', 'offers', 'payments', 'content', 'payouts', 'disputes', 'privacy', 'other']),
   body: trimmed(4000).min(10),
   dealId: uuid.optional().nullable(),
 });

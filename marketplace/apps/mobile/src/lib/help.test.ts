@@ -15,6 +15,7 @@ describe('articleBlocks', () => {
 describe('categoryLabel', () => {
   it('labels known categories and passes through unknown ones', () => {
     expect(categoryLabel('payouts')).toBe('Payouts');
+    expect(categoryLabel('privacy')).toBe('My personal data');
     expect(categoryLabel('mystery')).toBe('mystery');
   });
 });

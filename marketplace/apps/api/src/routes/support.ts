@@ -45,8 +45,8 @@ export async function supportRoutes(app: FastifyInstance) {
     const t = await ctx.db.tx(async (sql) => {
       const ticket = await sql.one<{ id: string; reference: string }>(
         `INSERT INTO support_tickets (requester_user_id, deal_id, subject, category, status) VALUES ($1,$2,$3,$4,$5) RETURNING id, reference`,
-        // Payment, dispute and legal questions always go to a human with escalation priority.
-        [user.id, input.dealId ?? null, input.subject, input.category, ['payments', 'payouts', 'disputes'].includes(input.category) ? 'escalated' : 'open'],
+        // Payment, dispute and personal-data requests (PDPL rights) always go to a human with escalation priority.
+        [user.id, input.dealId ?? null, input.subject, input.category, ['payments', 'payouts', 'disputes', 'privacy'].includes(input.category) ? 'escalated' : 'open'],
       );
       await sql.exec(`INSERT INTO support_messages (ticket_id, author_user_id, author_role, body) VALUES ($1,$2,$3,$4)`, [ticket.id, user.id, user.role, input.body]);
       return ticket;
