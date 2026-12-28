@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { DiditClient, mapDiditDecision } from '../src/providers/didit';
+import { DiditClient, canonicalJson, mapDiditDecision } from '../src/providers/didit';
 
 const cfg = { apiKey: 'k-test', workflowId: 'w-1', webhookSecret: 's-test' };
 
@@ -44,6 +44,26 @@ describe('didit', () => {
     expect(withOld.verifyWebhook(body, { signature: newSig, timestamp: ts }, now)).toBe(true);
     const otherSig = createHmac('sha256', 'third-secret').update(body).digest('hex');
     expect(withOld.verifyWebhook(body, { signature: otherSig, timestamp: ts }, now)).toBe(false);
+  });
+  it('accepts X-Signature-V2 when a proxy re-encoded the body, and rejects a tampered one', () => {
+    const c = new DiditClient({ ...cfg, previousWebhookSecret: 'old-secret' }, (async () => new Response('{}')) as typeof fetch);
+    const now = Date.now();
+    const ts = String(Math.floor(now / 1000));
+    const original = '{"status":"Approved","session_id":"x","name":"Zo\u00eb","list":[{"b":1,"a":2}]}';
+    const canonical = canonicalJson(JSON.parse(original));
+    expect(canonical).toBe('{"list":[{"a":2,"b":1}],"name":"Zoë","session_id":"x","status":"Approved"}');
+    const v2 = createHmac('sha256', 's-test').update(canonical).digest('hex');
+    const reEncoded = JSON.stringify(JSON.parse(original), null, 1);
+    expect(c.verifyWebhook(reEncoded, { signatureV2: v2, timestamp: ts }, now)).toBe(true);
+    const oldV2 = createHmac('sha256', 'old-secret').update(canonical).digest('hex');
+    expect(c.verifyWebhook(reEncoded, { signatureV2: oldV2, timestamp: ts }, now)).toBe(true);
+    // negative cases: changed content, stale timestamp, wrong secret, not JSON
+    const tampered = reEncoded.replace('Approved', 'Declined');
+    expect(c.verifyWebhook(tampered, { signatureV2: v2, timestamp: ts }, now)).toBe(false);
+    expect(c.verifyWebhook(reEncoded, { signatureV2: v2, timestamp: String(now / 1000 - 400) }, now)).toBe(false);
+    const other = createHmac('sha256', 'third').update(canonical).digest('hex');
+    expect(c.verifyWebhook(reEncoded, { signatureV2: other, timestamp: ts }, now)).toBe(false);
+    expect(c.verifyWebhook('not json', { signatureV2: v2, timestamp: ts }, now)).toBe(false);
   });
   it('sends the key only as a header and hides provider errors', async () => {
     let seen: RequestInit | undefined;

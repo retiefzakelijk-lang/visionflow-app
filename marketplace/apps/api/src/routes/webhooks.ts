@@ -23,7 +23,7 @@ export async function webhookRoutes(app: FastifyInstance) {
     hooks.post('/webhooks/didit', hookOpts, async (req, reply) => {
       const h = req.headers;
       const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-      const result = await handleDiditWebhook(ctx, (req.body as Buffer).toString('utf8'), { signature: one(h['x-signature']), timestamp: one(h['x-timestamp']) });
+      const result = await handleDiditWebhook(ctx, (req.body as Buffer).toString('utf8'), { signature: one(h['x-signature']), signatureV2: one(h['x-signature-v2']), timestamp: one(h['x-timestamp']) });
       return reply.status(200).send({ received: true, result });
     });
     /** Delivery reports from the email provider (bounces, spam complaints). Signed; unsigned or stale messages get 401. */

@@ -71,19 +71,53 @@ export class DiditClient {
     return mapDiditDecision(d);
   }
 
-  /** Verifies X-Signature (HMAC-SHA256 over the raw body) and that X-Timestamp is within 5 minutes. */
-  verifyWebhook(rawBody: string, headers: { signature?: string; timestamp?: string }, now = Date.now()): boolean {
+  /**
+   * Verifies the webhook: X-Timestamp must be within 5 minutes, and either X-Signature-V2 (HMAC-SHA256 over the
+   * body with sorted keys and compact JSON, which survives re-encoding by a proxy) or X-Signature (HMAC over the
+   * exact raw body) must match one of our secrets. The deprecated X-Signature-Simple is never accepted because it
+   * does not cover the decision body.
+   */
+  verifyWebhook(rawBody: string, headers: { signature?: string; signatureV2?: string; timestamp?: string }, now = Date.now()): boolean {
     const ts = Number(headers.timestamp);
-    if (!headers.signature || !Number.isFinite(ts) || Math.abs(now / 1000 - ts) > 300) return false;
-    const b = Buffer.from(headers.signature);
+    if (!Number.isFinite(ts) || Math.abs(now / 1000 - ts) > 300) return false;
+    if (!headers.signature && !headers.signatureV2) return false;
     let ok = false;
     for (const secret of [this.cfg.webhookSecret, this.cfg.previousWebhookSecret]) {
       if (!secret) continue;
-      const a = Buffer.from(createHmac('sha256', secret).update(rawBody).digest('hex'));
-      if (a.length === b.length && timingSafeEqual(a, b)) ok = true;
+      if (headers.signature && hmacMatches(secret, rawBody, headers.signature)) ok = true;
+      if (headers.signatureV2) {
+        let canonical: string | null = null;
+        try {
+          canonical = canonicalJson(JSON.parse(rawBody));
+        } catch {
+          canonical = null;
+        }
+        if (canonical !== null && hmacMatches(secret, canonical, headers.signatureV2)) ok = true;
+      }
     }
     return ok;
   }
+}
+
+function hmacMatches(secret: string, data: string, given: string): boolean {
+  const a = Buffer.from(createHmac('sha256', secret).update(data).digest('hex'));
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Object keys sorted recursively, arrays kept in order, compact output, Unicode kept as is (Didit's V2 format). */
+export function canonicalJson(value: unknown): string {
+  const sort = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sort);
+    if (v && typeof v === 'object') {
+      return Object.keys(v as object).sort().reduce<Record<string, unknown>>((acc, k) => {
+        acc[k] = sort((v as Record<string, unknown>)[k]);
+        return acc;
+      }, {});
+    }
+    return v;
+  };
+  return JSON.stringify(sort(value));
 }
 
 interface Block {

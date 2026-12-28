@@ -375,7 +375,7 @@ export async function startIdentitySession(ctx: AppContext, user: AuthUser): Pro
  * Didit tells us a session ended. The webhook is only a trigger: the decision is fetched from Didit
  * with our key. Unclear results go to staff, a clear failure is rejected with feedback.
  */
-export async function handleDiditWebhook(ctx: AppContext, rawBody: string, headers: { signature?: string; timestamp?: string }): Promise<'ignored' | 'verified' | 'rejected' | 'staff'> {
+export async function handleDiditWebhook(ctx: AppContext, rawBody: string, headers: { signature?: string; signatureV2?: string; timestamp?: string }): Promise<'ignored' | 'verified' | 'rejected' | 'staff'> {
   if (!ctx.didit || !ctx.didit.verifyWebhook(rawBody, headers)) throw new AppError(401, 'BAD_SIGNATURE', 'Invalid webhook signature');
   let body: { session_id?: string; status?: string };
   try {

@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { LegalProfileDTO } from '@cm/shared';
-import { DiditClient } from '../src/providers/didit';
+import { DiditClient, canonicalJson } from '../src/providers/didit';
 import { call, createAdmin, createCreator, expectOk, register, setupApp, submitCreatorLegal } from './helpers';
 
 let app: FastifyInstance;
@@ -36,11 +36,12 @@ async function startedCreator() {
   return { u, url, sessionId: row.provider_session_id };
 }
 
-async function hook(sessionId: string, status: string, over: { sign?: string; ts?: number } = {}) {
+async function hook(sessionId: string, status: string, over: { sign?: string; ts?: number; v2?: boolean } = {}) {
   const body = JSON.stringify({ session_id: sessionId, status });
   const ts = String(over.ts ?? Math.floor(Date.now() / 1000));
   const signature = over.sign ?? createHmac('sha256', SECRET).update(body).digest('hex');
-  const res = await app.inject({ method: 'POST', url: '/v1/webhooks/didit', payload: body, headers: { 'content-type': 'application/json', 'x-signature': signature, 'x-timestamp': ts } });
+  const sigHeaders: Record<string, string> = over.v2 ? { 'x-signature-v2': over.sign ?? createHmac('sha256', SECRET).update(canonicalJson(JSON.parse(body))).digest('hex') } : { 'x-signature': signature };
+  const res = await app.inject({ method: 'POST', url: '/v1/webhooks/didit', payload: body, headers: { 'content-type': 'application/json', ...sigHeaders, 'x-timestamp': ts } });
   return { status: res.statusCode, body: res.json() as { result?: string; error?: { code: string } } };
 }
 
@@ -53,6 +54,14 @@ describe('didit hosted ID check', () => {
     const legal = await expectOk(call<LegalProfileDTO>(app, 'GET', '/v1/legal', u.token));
     expect(legal.status).toBe('verified');
     expect((await hook(sessionId, 'Approved')).body.result).toBe('ignored');
+  });
+
+  it('accepts a V2-signed webhook, and rejects a bad V2 signature', async () => {
+    decision = good();
+    const bad = await startedCreator();
+    expect((await hook(bad.sessionId, 'Approved', { v2: true, sign: 'a'.repeat(64) })).status).toBe(401);
+    const { sessionId } = await startedCreator();
+    expect((await hook(sessionId, 'Approved', { v2: true })).body.result).toBe('verified');
   });
 
   it('a face mismatch rejects with feedback', async () => {

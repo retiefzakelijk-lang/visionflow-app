@@ -474,3 +474,29 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Same as run 13: whether the export should include payment and payout history, and who is the PDPL breach contact.
+
+## 2026-12-28 (run 15: Didit webhook X-Signature-V2)
+
+### Researched
+- Didit webhook docs: `X-Signature-V2` (HMAC-SHA256 over sorted-key compact JSON, Unicode kept) is the recommended
+  header because it survives proxies that re-encode the body; `X-Signature` signs the exact raw bytes;
+  `X-Signature-Simple` is deprecated and signs only the envelope, not the decision body. Timestamp window 300 s.
+  Retries (on 5xx, 404, timeouts) at about 1 and 5 minutes, then dropped; `event_id` is stable across retries.
+  After a secret rotation Didit also sends `*-Previous` headers for 24 hours.
+  <https://docs.didit.me/integration/webhooks>, <https://didit.me/blog/api-security-webhooks-hmac-key-rotation/>
+- Not covered this run: UAE rules (TDRA, UAE PASS, Central Bank), Resend/Twilio/Expo pricing and changelogs, ASVS v5 mapping.
+
+### Changed
+- `DiditClient.verifyWebhook` now accepts a valid `X-Signature-V2` as well as `X-Signature`, against the current or
+  the previous secret we hold. Same 5-minute timestamp check. `X-Signature-Simple` is deliberately not accepted.
+  The webhook route passes the new header. No migration, setting or secret.
+- Tests: V2 accepted after body re-encoding and with the previous secret; refused for changed content, stale
+  timestamp, wrong secret, non-JSON body; route test with good and bad V2 signature (401).
+- Checks: lint, typecheck, 216 API tests, secret scan and audit pass. Email and auth untouched, so no live walk.
+
+### Found, not built
+- Event-ID replay cache for Didit: the handler already ignores sessions that are completed, so the gain is small.
+- Didit `*-Previous` headers are not read, since we hold our own previous-secret setting.
+
+### Needs a human decision
+- Same as before (payment history in the export, PDPL breach contact, sending domain DNS).
