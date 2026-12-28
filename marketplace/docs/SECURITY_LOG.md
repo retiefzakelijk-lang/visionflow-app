@@ -441,3 +441,36 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Whether the export should also hold payment and payout history (needs legal advice on what the person may receive),
   and who is named as PDPL contact for breach reports. Earlier items stand.
+
+## 2026-12-28 (run 14: mobile "Download my data", account screen wording)
+
+### Researched
+- OWASP ASVS 5.0 chapter list (V6 Authentication, V7 Session Management, V9 Self-contained Tokens, V14 Data Protection,
+  V16 Logging): <https://sentrixhub.com/owasp-asvs-5-0-table-of-contents/>. That page is an overview only and has no
+  requirement text, so a per-requirement mapping still needs the official ASVS 5.0.0 CSV. Not done.
+- React and Expo advisories: the search returned only the December 2025 React Server Components issues (React and Expo
+  changelog, Canadian Cyber Centre AV25-804 and AV25-834) and the React Native CLI RCE CVE-2025-11953. The app uses
+  neither server components nor the community CLI server in production, and nothing new for December 2026 was found.
+  <https://expo.dev/changelog/mitigating-critical-security-vulnerability-in-react-server-components>,
+  <https://www.csa.gov.sg/alerts-and-advisories/alerts/al-2025-104/>
+- Not covered this run: UAE rules, provider changelogs and pricing.
+
+### Changed
+- New mobile screen `download-data` (Account, Security): the person types their password, the app calls
+  `POST /v1/me/data-export` (run 13) and opens the share sheet with the JSON. The password field is cleared after
+  success. The screen says what is left out (payments, payouts, audit records, ID photos, passwords), that the copy holds
+  personal details, and that it is limited to 3 an hour. No change to the API, schema, settings or secrets.
+- Helpers `canRequestExport` and `exportToShareText` with tests (empty or over-long password blocked, non-object server
+  answer rejected).
+- Account screen: two rows were both named "Notifications"; the settings one is now "Notification settings" so screen
+  readers and people can tell them apart.
+- Checks: lint, typecheck, 76 shared, 34 mobile and 214 API tests, secret scan and audit pass. The test databases had to be
+  recreated with `pnpm db:setup-local` first (new container). Auth and email code untouched, so no live sign-up walk.
+
+### Found, not built
+- The export goes through the system share sheet as text. A file via expo-sharing would be tidier but adds a dependency
+  and needs a decision. Screen has no on-device test beyond the helpers (no React Native test harness yet).
+- Didit event-ID replay cache. ASVS v5 per-requirement mapping.
+
+### Needs a human decision
+- Same as run 13: whether the export should include payment and payout history, and who is the PDPL breach contact.
