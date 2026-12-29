@@ -589,3 +589,28 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Decide and document the session inactivity timeout and absolute lifetime (ASVS 7.1.1). Earlier items stand.
+
+## 2026-12-30 (run 19: Node.js December advisory check, absolute session lifetime)
+
+### Researched
+- Node.js December 2026 security release: critical CVE-2026-143945 (JSON.parse memory corruption, DoS and a reproduced RCE) affects
+  Node 26 up to 26.15.0 and 27 alpha only; Node 22 and 24 are not affected. Our `engines` already allows only
+  `^22.24.0 || ^24.24.0 || >=26.15.1`, and the sandbox runs 22.24.0. Deployment hosts must still run a patched version.
+  <https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability>
+- Fastify: search returned advisories CVE-2026-25223 and CVE-2026-25224 (titles only, details not read); `pnpm security:audit` passes.
+  <https://nvd.nist.gov/vuln/detail/cve-2026-25224>
+- Not covered: UAE PASS, Central Bank rules, Anthropic and Expo changelogs.
+
+### Changed
+- Absolute session lifetime (ASVS 7.3.2): new setting `SESSION_MAX_DAYS` (default 90, 1 to 365). A refresh after that time since sign-in
+  is refused, the whole session family is revoked (committed), and the person signs in again. Idle timeout stays `REFRESH_TOKEN_TTL_DAYS`.
+  Both numbers are written down in `docs/ARCHITECTURE.md` (ASVS 7.1.1). No migration, no secret. `.env.example` updated.
+- Tests (`session-lifetime.test.ts`): a session inside the limit refreshes; one past it is refused with 401, all tokens revoked, and a fresh sign-in works.
+- Checks: lint, typecheck, 224 API tests, secret scan and audit pass (test databases recreated with `pnpm db:setup-local`).
+  Sign-up, email code, phone code, reset and sign-in are covered by the existing integration tests; no separate live walk this run.
+
+### Found, not built
+- Admin console button for the staff session revoke (run 18). 7.5.1 phone change without password (low risk, see run 18).
+
+### Needs a human decision
+- Confirm 30 days idle and 90 days absolute are right for the app. Make sure hosting runs Node 22.24+, 24.24+ or 26.15.1+. Earlier items stand.

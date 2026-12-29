@@ -233,6 +233,12 @@ export async function authRoutes(app: FastifyInstance) {
         return null;
       }
       if (row.expires_at.getTime() < Date.now()) throw unauthorized('Your session has expired. Please sign in again.');
+      // Absolute lifetime (ASVS 7.3.2): rotation renews the idle window, but never past SESSION_MAX_DAYS since sign-in.
+      const born = await sql.one<{ first_at: Date }>(`SELECT min(created_at) AS first_at FROM refresh_tokens WHERE family_id=$1`, [row.family_id]);
+      if (Date.now() - born.first_at.getTime() > ctx.cfg.SESSION_MAX_DAYS * 86400_000) {
+        await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE family_id=$1 AND revoked_at IS NULL`, [row.family_id]);
+        return null;
+      }
       const user = await sql.one<{ role: string; status: string }>(`SELECT role, status FROM users WHERE id=$1`, [row.user_id]);
       if (user.status === 'suspended' || user.status === 'deleted') throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.');
       // Refresh never upgrades to an MFA session: it only carries forward the original TOTP time.

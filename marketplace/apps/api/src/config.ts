@@ -13,7 +13,9 @@ const schema = z.object({
   DATA_ENCRYPTION_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).optional()),
   ADMIN_MFA_SESSION_HOURS: z.coerce.number().min(1).max(24).default(8),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(30),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().min(1).default(30),
+  /** Absolute session lifetime in days since sign-in. A refresh cannot extend a session past it; the person signs in again. */
+  SESSION_MAX_DAYS: z.coerce.number().min(1).max(365).default(90),
   ADMIN_MFA_REQUIRED: z
     .enum(['true', 'false'])
     .default('true')

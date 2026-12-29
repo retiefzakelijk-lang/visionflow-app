@@ -73,6 +73,7 @@ marketplace/
 | Passwords | scrypt with per-user salt. Locked for 15 minutes after 8 failed attempts. Unknown and wrong credentials give identical errors. |
 | Access token | JWT (HS256, 15 minutes) with `sub`, `role` and `mfa` claims. |
 | Refresh token | Opaque, stored hashed, rotated on every use. Reusing a rotated token revokes the whole family. A refresh only carries forward the time of the original TOTP sign-in, so a staff session keeps admin access for `ADMIN_MFA_SESSION_HOURS` (default 8) and a refresh **never** creates or extends an MFA session. |
+| Session lifetime | Decision (ASVS 7.1.1, 7.3.1, 7.3.2): idle timeout `REFRESH_TOKEN_TTL_DAYS` (default 30, each rotation renews it); absolute lifetime `SESSION_MAX_DAYS` (default 90) since sign-in, after which a refresh is refused, the session family is revoked and the person signs in again. Access tokens last 15 minutes. Staff MFA access lasts `ADMIN_MFA_SESSION_HOURS`. Owner may change the numbers; they are not legal advice. |
 | Email verification and reset | 6-digit codes, hashed, 10-minute expiry, 5 attempts, 60-second resend cooldown. |
 | Staff | TOTP is required at sign-in (`ADMIN_MFA_REQUIRED`, which cannot be disabled in production). The support role never receives `finance.*`. Admins need explicit `finance.refund` and `finance.payout`. |
 | Audit | Every staff action writes `audit_logs` (append-only, hash-chained; staff can check the chain). |
