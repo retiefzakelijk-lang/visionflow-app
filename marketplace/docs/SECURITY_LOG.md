@@ -531,3 +531,29 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Confirm with the TDRA or the SMS provider that the OTP sender ID is registered before launch in the UAE.
 - A lawyer should confirm PDPL response times for data requests, and who is the PDPL contact. Earlier items stand.
+
+## 2026-12-29 (run 17: provider changelogs check, admin filter for personal data requests)
+
+### Researched
+- Resend webhook verification: requests carry `svix-id`, `svix-timestamp` and `svix-signature` (`v1,` base64). Our
+  `/webhooks` email route already reads those headers; the page names no algorithm or time window.
+  <https://resend.com/docs/webhooks/verify-webhooks-requests>
+- Expo: searches returned only third-party pull requests about December 2026 build-tool advisories (tar, minimatch) on
+  SDK 57/58, matching the "phone app build tooling only" line our audit already prints. No Expo-published advisory found.
+  <https://github.com/megamono-dev/megamono/pull/11>
+- Not covered: Twilio and Anthropic changelogs, UAE PASS, Central Bank payment rules, ASVS v5 mapping. Search results were
+  mostly titles, so depth was limited.
+
+### Changed
+- Admin support list accepts `category` (any known ticket category). The console has a new tab "Personal data requests"
+  (privacy category) so those tickets can be worked as one queue. Staff permission `support.manage` unchanged. No migration,
+  setting or secret.
+- Test: privacy filter returns only privacy tickets; unknown category is 400; a creator is refused (403).
+- Checks: lint, typecheck, 219 API tests, secret scan and audit pass. Auth and email untouched, so no live sign-up walk.
+
+### Found, not built
+- Response-time target for privacy tickets (needs the legal deadline). Expo SDK upgrade to clear build-tool advisories
+  is a separate decision.
+
+### Needs a human decision
+- Same as run 16 (SMS sender ID registration, PDPL response times and contact).

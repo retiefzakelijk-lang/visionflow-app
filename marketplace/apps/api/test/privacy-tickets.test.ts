@@ -37,3 +37,19 @@ describe('personal data requests through support', () => {
     expect(anon.status).toBe(401);
   });
 });
+
+describe('admin ticket list category filter', () => {
+  it('lists only privacy tickets when asked, and rejects an unknown category', async () => {
+    const creator = await createCreator(app, admin);
+    await call(app, 'POST', '/v1/support/tickets', creator.token, { subject: 'Restrict my data use', category: 'privacy', body: 'Please restrict how my data is used.' });
+    await call(app, 'POST', '/v1/support/tickets', creator.token, { subject: 'Login question here', category: 'account', body: 'How do I change my password?' });
+    const res = await call<{ items: { category: string }[] }>(app, 'GET', '/v1/admin/support/tickets?category=privacy', admin.token);
+    expect(res.status).toBe(200);
+    expect(res.body.items.length).toBeGreaterThan(0);
+    expect(res.body.items.every((t) => t.category === 'privacy')).toBe(true);
+    const bad = await call<Err>(app, 'GET', '/v1/admin/support/tickets?category=nope', admin.token);
+    expect(bad.status).toBe(400);
+    const creatorTry = await call<Err>(app, 'GET', '/v1/admin/support/tickets?category=privacy', creator.token);
+    expect(creatorTry.status).toBe(403);
+  });
+});

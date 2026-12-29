@@ -629,12 +629,12 @@ export async function adminRoutes(app: FastifyInstance) {
   // ---------------- Support ----------------
   app.get('/admin/support/tickets', async (req) => {
     const staff = requireStaff(req, 'support.manage');
-    const q = z.object({ status: z.enum(['open', 'pending_user', 'escalated', 'closed']).optional(), mine: z.coerce.boolean().optional() }).parse(req.query);
+    const q = z.object({ status: z.enum(['open', 'pending_user', 'escalated', 'closed']).optional(), mine: z.coerce.boolean().optional(), category: z.enum(['account', 'creator_profiles', 'offers', 'payments', 'content', 'payouts', 'disputes', 'privacy', 'other']).optional() }).parse(req.query);
     const rows = await sql.many<{ id: string; reference: string; subject: string; category: string; status: string; deal_id: string | null; created_at: Date; updated_at: Date; requester_id: string; requester_name: string; requester_email: string; assignee_id: string | null; assignee_name: string | null }>(
       `SELECT t.*, u.id AS requester_id, u.full_name AS requester_name, u.email AS requester_email, a.id AS assignee_id, a.full_name AS assignee_name
          FROM support_tickets t JOIN users u ON u.id=t.requester_user_id LEFT JOIN users a ON a.id=t.assignee_user_id
-        WHERE ($1::text IS NULL OR t.status=$1) AND (NOT $2 OR t.assignee_user_id=$3) ORDER BY (t.status='escalated') DESC, t.updated_at DESC LIMIT 200`,
-      [q.status ?? null, q.mine ?? false, staff.id],
+        WHERE ($1::text IS NULL OR t.status=$1) AND (NOT $2 OR t.assignee_user_id=$3) AND ($4::text IS NULL OR t.category=$4) ORDER BY (t.status='escalated') DESC, t.updated_at DESC LIMIT 200`,
+      [q.status ?? null, q.mine ?? false, staff.id, q.category ?? null],
     );
     return {
       items: rows.map((r) => ({

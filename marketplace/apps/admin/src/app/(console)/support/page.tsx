@@ -8,20 +8,22 @@ import { apiGet } from '@/lib/server-api';
 export const metadata: Metadata = { title: 'Support' };
 const STATUSES = ['open', 'escalated', 'pending_user', 'closed'] as const;
 
-export default async function SupportPage({ searchParams }: { searchParams: Promise<{ status?: string; mine?: string }> }) {
+export default async function SupportPage({ searchParams }: { searchParams: Promise<{ status?: string; mine?: string; category?: string }> }) {
   const sp = await searchParams;
   const status = STATUSES.find((s) => s === sp.status);
   const mine = sp.mine === '1';
-  const res = await apiGet<{ items: TicketRow[] }>(`/v1/admin/support/tickets${qs({ status, mine: mine || undefined })}`);
+  const category = sp.category === 'privacy' ? 'privacy' : undefined;
+  const res = await apiGet<{ items: TicketRow[] }>(`/v1/admin/support/tickets${qs({ status, mine: mine || undefined, category })}`);
   return (
     <>
       <PageHeader title="Support" description="Tickets from businesses and creators. Escalated tickets are listed first." />
       <Tabs
         label="Ticket filter"
-        current={mine ? 'mine' : (status ?? 'all')}
+        current={category ? 'privacy' : mine ? 'mine' : (status ?? 'all')}
         items={[
           { value: 'all', label: 'All', href: '/support' },
           { value: 'mine', label: 'Assigned to me', href: '/support?mine=1' },
+          { value: 'privacy', label: 'Personal data requests', href: '/support?category=privacy' },
           ...STATUSES.map((s) => ({ value: s, label: humanize(s), href: `/support?status=${s}` })),
         ]}
       />
