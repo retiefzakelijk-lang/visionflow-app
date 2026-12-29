@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { AuthSession, SessionDTO } from '@cm/shared';
-import { call, expectOk, register, setupApp } from './helpers';
+import { call, createAdmin, expectOk, register, setupApp } from './helpers';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -34,7 +34,7 @@ describe('active sessions', () => {
     expect(list).toHaveLength(1);
     // Negative: B cannot sign out A's device, and gets "not found" so ids are not confirmed.
     const aList = await expectOk(call<SessionDTO[]>(app, 'POST', '/v1/me/sessions/list', a.token, {}));
-    const r = await call<Err>(app, 'DELETE', `/v1/me/sessions/${aList[0]!.id}`, b.token);
+    const r = await call<Err>(app, 'POST', `/v1/me/sessions/${aList[0]!.id}/revoke`, b.token, { currentPassword: PW });
     expect(r.status).toBe(404);
     expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: a.refreshToken })).status).toBe(200);
   });
@@ -44,19 +44,19 @@ describe('active sessions', () => {
     const other = await secondDevice(u.email);
     const list = await expectOk(call<SessionDTO[]>(app, 'POST', '/v1/me/sessions/list', u.token, { refreshToken: u.refreshToken }));
     const target = list.find((s) => !s.current)!;
-    expect((await call(app, 'DELETE', `/v1/me/sessions/${target.id}`, u.token)).status).toBe(204);
+    expect((await call(app, 'POST', `/v1/me/sessions/${target.id}/revoke`, u.token, { currentPassword: PW })).status).toBe(204);
     expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: other.refreshToken })).status).toBe(401);
     // The account's access tokens were versioned forward, so this device refreshes first.
     const fresh = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: u.refreshToken }));
-    expect((await call(app, 'DELETE', `/v1/me/sessions/${target.id}`, fresh.accessToken)).status).toBe(404);
-    expect((await call(app, 'DELETE', '/v1/me/sessions/not-a-uuid', fresh.accessToken)).status).toBe(400);
+    expect((await call(app, 'POST', `/v1/me/sessions/${target.id}/revoke`, fresh.accessToken, { currentPassword: PW })).status).toBe(404);
+    expect((await call(app, 'POST', '/v1/me/sessions/not-a-uuid/revoke', fresh.accessToken, { currentPassword: PW })).status).toBe(400);
   });
 
   it('signs out every other device but keeps this one', async () => {
     const u = await register(app, 'business');
     const d2 = await secondDevice(u.email);
     const d3 = await secondDevice(u.email);
-    const out = await expectOk(call<{ revoked: number; session: AuthSession }>(app, 'POST', '/v1/me/sessions/revoke-others', u.token, { refreshToken: u.refreshToken }));
+    const out = await expectOk(call<{ revoked: number; session: AuthSession }>(app, 'POST', '/v1/me/sessions/revoke-others', u.token, { refreshToken: u.refreshToken, currentPassword: PW }));
     expect(out.revoked).toBe(2);
     expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: d2.refreshToken })).status).toBe(401);
     expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: d3.refreshToken })).status).toBe(401);
@@ -67,10 +67,56 @@ describe('active sessions', () => {
   it('refuses revoke-others with a token that belongs to someone else', async () => {
     const a = await register(app, 'creator');
     const b = await register(app, 'creator');
-    const r = await call<Err>(app, 'POST', '/v1/me/sessions/revoke-others', a.token, { refreshToken: b.refreshToken });
+    const r = await call<Err>(app, 'POST', '/v1/me/sessions/revoke-others', a.token, { refreshToken: b.refreshToken, currentPassword: PW });
     expect(r.status).toBe(400);
     expect(r.body.error.code).toBe('SESSION_UNKNOWN');
     expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: b.refreshToken })).status).toBe(200);
+  });
+});
+
+describe('ending sessions needs the password again (ASVS 7.5.2)', () => {
+  it('refuses to sign a device out with a wrong or missing password, and leaves it signed in', async () => {
+    const u = await register(app, 'creator');
+    const other = await secondDevice(u.email);
+    const list = await expectOk(call<SessionDTO[]>(app, 'POST', '/v1/me/sessions/list', u.token, { refreshToken: u.refreshToken }));
+    const target = list.find((s) => !s.current)!;
+    const wrong = await call<Err>(app, 'POST', `/v1/me/sessions/${target.id}/revoke`, u.token, { currentPassword: 'not-my-password-1' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.code).toBe('CURRENT_PASSWORD_INVALID');
+    expect((await call(app, 'POST', `/v1/me/sessions/${target.id}/revoke`, u.token, {})).status).toBe(400);
+    const others = await call<Err>(app, 'POST', '/v1/me/sessions/revoke-others', u.token, { refreshToken: u.refreshToken, currentPassword: 'not-my-password-1' });
+    expect(others.status).toBe(400);
+    expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: other.refreshToken })).status).toBe(200);
+    // The old unauthenticated-by-password route is gone.
+    expect((await call(app, 'DELETE', `/v1/me/sessions/${target.id}`, u.token)).status).toBe(404);
+  });
+
+  it('counts wrong guesses and locks the account after repeated ones', async () => {
+    const u = await register(app, 'business');
+    const list = await expectOk(call<SessionDTO[]>(app, 'POST', '/v1/me/sessions/list', u.token, {}));
+    for (let i = 0; i < 8; i++) await call(app, 'POST', `/v1/me/sessions/${list[0]!.id}/revoke`, u.token, { currentPassword: 'not-my-password-1' });
+    const locked = await call<Err>(app, 'POST', `/v1/me/sessions/${list[0]!.id}/revoke`, u.token, { currentPassword: PW });
+    expect(locked.status).toBe(429);
+  });
+});
+
+describe('staff ending a customer\'s sessions (ASVS 7.4.5)', () => {
+  it('ends every session of one customer, audits it, and refuses without reason, permission or a staff target', async () => {
+    const admin = await createAdmin(app, ['users.suspend']);
+    const u = await register(app, 'creator');
+    const other = await secondDevice(u.email);
+    expect((await call(app, 'POST', `/v1/admin/users/${u.userId}/sessions/revoke`, admin.token, { reason: 'x' })).status).toBe(400);
+    expect((await call(app, 'POST', `/v1/admin/users/${u.userId}/sessions/revoke`, u.token, { reason: 'Reported takeover' })).status).toBe(403);
+    expect((await call(app, 'POST', `/v1/admin/users/${admin.userId}/sessions/revoke`, admin.token, { reason: 'Reported takeover' })).status).toBe(400);
+    const out = await expectOk(call<{ revoked: number }>(app, 'POST', `/v1/admin/users/${u.userId}/sessions/revoke`, admin.token, { reason: 'Reported takeover' }));
+    expect(out.revoked).toBe(2);
+    expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: other.refreshToken })).status).toBe(401);
+    expect((await call(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: u.refreshToken })).status).toBe(401);
+    expect((await call(app, 'GET', '/v1/me', u.token)).status).toBe(401);
+    // The account itself is untouched: signing in again works.
+    expect((await call(app, 'POST', '/v1/auth/login', undefined, { email: u.email, password: PW })).status).toBe(200);
+    const row = await app.ctx.db.sql.maybe(`SELECT 1 FROM audit_logs WHERE action='user.sessions_revoked_by_staff' AND subject_id=$1`, [u.userId]);
+    expect(row).not.toBeNull();
   });
 });
 

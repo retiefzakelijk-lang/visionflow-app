@@ -112,6 +112,10 @@ export const changePasswordSchema = z
   .refine((v) => v.password !== v.currentPassword, { path: ['password'], message: 'Choose a password you have not used on this account just now' });
 
 /** Lists the account's signed-in devices. The token only marks which one is "this device". */
+/** Ending sessions needs the password again (OWASP ASVS 7.5.2), so a stolen access token cannot lock the owner out. */
+export const sessionRevokeSchema = z.object({ currentPassword: z.string().min(1, 'Enter your password').max(128) });
+export const sessionRevokeOthersSchema = sessionRevokeSchema.extend({ refreshToken: z.string().min(20).max(200) });
+
 export const sessionListSchema = z.object({ refreshToken: z.string().min(20).max(200).optional() });
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
@@ -455,6 +459,8 @@ export const adminUserActionSchema = z.object({
   action: z.enum(['restrict', 'suspend', 'restore']),
   reason: trimmed(1000).min(5),
 });
+
+export const adminSessionRevokeSchema = z.object({ reason: trimmed(1000).min(5) });
 
 export const adminNoteSchema = z.object({
   subjectType: z.enum(['user', 'deal', 'dispute', 'ticket']),

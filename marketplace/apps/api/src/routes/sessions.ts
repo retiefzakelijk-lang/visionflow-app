@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { changePasswordSchema, sessionListSchema, type AuthSession, type SessionDTO } from '@cm/shared';
+import { changePasswordSchema, sessionListSchema, sessionRevokeOthersSchema, sessionRevokeSchema, type AuthSession, type SessionDTO } from '@cm/shared';
 import { z } from 'zod';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { sha256 } from '../auth/tokens';
@@ -14,6 +14,27 @@ import { issueSession } from './auth';
 const LOCKOUT_THRESHOLD = 8;
 
 export { describeDevice };
+
+/**
+ * Re-checks the signed-in person's password. A wrong guess is counted like a failed sign-in and committed on its own,
+ * so it survives the error, and repeated guesses lock the account for 15 minutes. Accounts with no password are let through.
+ */
+async function requirePassword(ctx: FastifyInstance['ctx'], userId: string, password: string): Promise<void> {
+  const result = await ctx.db.tx(async (sql): Promise<'ok' | 'wrong' | 'locked'> => {
+    const row = await sql.one<{ password_hash: string | null; failed_login_count: number; locked_until: Date | null }>(
+      `SELECT password_hash, failed_login_count, locked_until FROM users WHERE id=$1 FOR UPDATE`,
+      [userId],
+    );
+    if (row.locked_until && row.locked_until.getTime() > Date.now()) return 'locked';
+    if (!row.password_hash) return 'ok';
+    if (await verifyPassword(password, row.password_hash)) return 'ok';
+    const n = row.failed_login_count + 1;
+    await sql.exec(`UPDATE users SET failed_login_count=$2, locked_until=$3 WHERE id=$1`, [userId, n, n >= LOCKOUT_THRESHOLD ? new Date(Date.now() + 15 * 60_000) : null]);
+    return 'wrong';
+  });
+  if (result === 'locked') throw new AppError(429, 'ACCOUNT_LOCKED', 'Too many incorrect attempts. Try again in 15 minutes.');
+  if (result === 'wrong') throw new AppError(400, 'CURRENT_PASSWORD_INVALID', 'Your current password is not correct.');
+}
 
 /** Active sessions and change of password for the signed-in user. */
 export async function sessionRoutes(app: FastifyInstance) {
@@ -44,9 +65,11 @@ export async function sessionRoutes(app: FastifyInstance) {
 
   // Sign one device out. Access tokens are versioned per account, so this also ends the access
   // token on every device for up to one refresh; the others pick up a new one on their own.
-  app.delete('/me/sessions/:id', async (req, reply) => {
+  app.post('/me/sessions/:id/revoke', strict, async (req, reply) => {
     const user = requireUser(req);
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const { currentPassword } = parse(sessionRevokeSchema, req.body ?? {});
+    await requirePassword(ctx, user.id, currentPassword);
     const done = await ctx.db.tx(async (sql) => {
       const n = await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE family_id=$1 AND user_id=$2 AND revoked_at IS NULL`, [id, user.id]);
       if (n === 0) return false;
@@ -61,7 +84,8 @@ export async function sessionRoutes(app: FastifyInstance) {
   // Sign out everywhere except this device.
   app.post('/me/sessions/revoke-others', strict, async (req) => {
     const user = requireUser(req);
-    const { refreshToken } = parse(z.object({ refreshToken: z.string().min(20).max(200) }), req.body);
+    const { refreshToken, currentPassword } = parse(sessionRevokeOthersSchema, req.body);
+    await requirePassword(ctx, user.id, currentPassword);
     return ctx.db.tx(async (sql) => {
       const own = await sql.maybe<{ family_id: string; mfa_verified_at: Date | null }>(
         `SELECT family_id, mfa_verified_at FROM refresh_tokens WHERE token_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()`,

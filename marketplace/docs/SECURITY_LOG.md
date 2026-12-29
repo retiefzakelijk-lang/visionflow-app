@@ -557,3 +557,35 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Same as run 16 (SMS sender ID registration, PDPL response times and contact).
+
+## 2026-12-29 (run 18: ASVS 5.0 session chapter, password before ending sessions, staff session revoke)
+
+### Researched
+- OWASP ASVS 5.0.0 chapter V7 (sessions): 7.5.2 users can view sessions and, after re-authenticating with at least one factor,
+  end any or all of them; 7.4.5 administrators can end sessions of one user; 7.4.2 sessions end when an account is disabled or
+  deleted; 7.5.1 full re-authentication before changing email, phone or MFA; 7.3.1/7.3.2/7.1.1 an inactivity timeout and absolute
+  lifetime must exist and be documented. <https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md>
+- Twilio changelog, 11 Nov 2026: Verify geo-permission defaults moved to "monitor for fraud" for seven countries (Australia, Brazil,
+  Colombia, Chile, Turkey, Thailand, Japan). The page does not mention the UAE. <https://www.twilio.com/en-us/changelog/Verify_Geo_Permission_Update0>
+- Mapping of our code: 7.4.2 met (suspended and deleted users are refused by status, refresh tokens revoked); 7.5.2 and 7.4.5 were gaps.
+
+### Changed
+- Ending a device (`POST /v1/me/sessions/:id/revoke`) and all other devices (`/v1/me/sessions/revoke-others`) now need the current
+  password. A wrong password counts like a failed sign-in, is committed on its own, and locks the account after 8 tries for 15 minutes.
+  The old `DELETE /v1/me/sessions/:id` route is removed (clients must update; the mobile app does).
+- New staff route `POST /v1/admin/users/:id/sessions/revoke` (permission `users.suspend`, MFA, reason required, audited as
+  `user.sessions_revoked_by_staff`): ends every session of one customer without suspending the account. Not allowed on yourself.
+- Mobile "Signed-in devices" screen asks for the password before signing devices out.
+- Tests: wrong or missing password refused and devices stay signed in; lockout after repeated guesses; old DELETE route is 404;
+  staff revoke works, is audited, and is refused without reason, without permission, and on the staff member's own account.
+- No migration, setting or secret.
+
+### Found, not built
+- 7.5.1: changing the mobile number (`PUT /me/phone`) still needs no password. The number is only a verification channel here
+  (it clears verification until a new code is confirmed), so risk is low; add a password check if the number ever becomes a sign-in or recovery factor.
+- 7.3.1/7.3.2: refresh tokens have a fixed expiry but the inactivity and absolute lifetimes are not written down as a decision.
+- No button for the new staff session revoke in the admin console yet.
+- Twilio geo permissions for the UAE should be checked in the Twilio console by the owner (not possible from here).
+
+### Needs a human decision
+- Decide and document the session inactivity timeout and absolute lifetime (ASVS 7.1.1). Earlier items stand.

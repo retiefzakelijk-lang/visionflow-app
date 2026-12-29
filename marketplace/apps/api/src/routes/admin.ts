@@ -15,6 +15,7 @@ import {
   adminPermitReviewSchema,
   adminRefundSchema,
   adminReviewSchema,
+  adminSessionRevokeSchema,
   adminUserActionSchema,
   feeSettingsSchema,
   helpArticleSchema,
@@ -145,6 +146,22 @@ export async function adminRoutes(app: FastifyInstance) {
       await audit(tx, act(req, staff), `user.${input.action}`, 'user', id, { reason: input.reason });
     });
     return { ok: true, status };
+  });
+
+  // End every session of one customer (ASVS 7.4.5), for example after a reported takeover, without suspending the account.
+  app.post('/admin/users/:id/sessions/revoke', async (req) => {
+    const staff = requireStaff(req, 'users.suspend');
+    const { id } = idParam.parse(req.params);
+    const input = parse(adminSessionRevokeSchema, req.body);
+    if (id === staff.id) throw badRequest('Use your own account screen to end your own sessions');
+    return ctx.db.tx(async (tx) => {
+      const exists = await tx.maybe(`SELECT 1 FROM users WHERE id=$1 AND role IN ('business','creator')`, [id]);
+      if (!exists) throw notFound('User');
+      const n = await tx.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, [id]);
+      await tx.exec(`UPDATE users SET token_version=token_version+1 WHERE id=$1`, [id]);
+      await audit(tx, act(req, staff), 'user.sessions_revoked_by_staff', 'user', id, { reason: input.reason, count: n });
+      return { ok: true, revoked: n };
+    });
   });
 
   // ---------------- Review queues ----------------

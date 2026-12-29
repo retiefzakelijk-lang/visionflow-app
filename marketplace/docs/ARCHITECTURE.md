@@ -76,7 +76,7 @@ marketplace/
 | Email verification and reset | 6-digit codes, hashed, 10-minute expiry, 5 attempts, 60-second resend cooldown. |
 | Staff | TOTP is required at sign-in (`ADMIN_MFA_REQUIRED`, which cannot be disabled in production). The support role never receives `finance.*`. Admins need explicit `finance.refund` and `finance.payout`. |
 | Audit | Every staff action writes `audit_logs` (append-only, hash-chained; staff can check the chain). |
-| Sessions | Owners list and end their sessions (`/v1/me/sessions`); a sign-in from a new device, a password reset and an ended session send the owner an email alert. |
+| Sessions | Owners list and end their sessions (`/v1/me/sessions`, password re-checked before ending any; staff can end all of one customer's); a sign-in from a new device, a password reset and an ended session send the owner an email alert. |
 
 ### Uploads
 
