@@ -17,7 +17,8 @@
     },
     "android": {
       "package": "com.zinnour.zinfluence",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "allowBackup": false
     },
     "web": {
       "bundler": "metro",

@@ -193,6 +193,20 @@ export function UserStatusActions({ userId, name, status }: { userId: string; na
           destructive
         />
       )}
+      {status !== 'deleted' && (
+        <ConfirmAction
+          label="Sign out everywhere"
+          icon="alert"
+          title={`Sign ${name} out of every device`}
+          consequence="Every signed-in device for this person is ended now. The account stays active and they can sign in again with their password. Use this after a reported takeover. The reason is saved in the audit log."
+          confirmLabel="Sign out of all devices"
+          path={`/v1/admin/users/${userId}/sessions/revoke`}
+          body={{}}
+          permission="users.suspend"
+          successMessage="Signed out of all devices"
+          destructive
+        />
+      )}
       {(status === 'restricted' || status === 'suspended') && (
         <ConfirmAction
           label="Restore"

@@ -614,3 +614,28 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Confirm 30 days idle and 90 days absolute are right for the app. Make sure hosting runs Node 22.24+, 24.24+ or 26.15.1+. Earlier items stand.
+
+## 2026-12-30 (run 20: mobile storage review, admin button for staff session revoke)
+
+### Researched
+- OWASP MASVS v2.1 (storage, auth) and the OWASP Mobile Application Security Cheat Sheet, used as a checklist against the Expo app.
+  <https://cheatsheetseries.owasp.org/cheatsheets/Mobile_Application_Security_Cheat_Sheet.html>
+- Expo/React Native advisories for December 2026: search returned only third-party upgrade pull requests and blog posts, no Expo
+  advisory that names SDK 54 (the app uses Expo ~54.0.38, React Native 0.81.6). `pnpm security:audit` reports only build-tool packages
+  (domutils, image-size, node-forge, tar) and nothing that reaches the server or console. Nothing confirmed, so no change.
+- Code check: the refresh token is kept in expo-secure-store (not plain storage). Android backup was not switched off in `app.json`.
+
+### Changed
+- `apps/mobile/app.json`: `android.allowBackup` set to `false`, so app data is not copied to cloud or device backups (MASVS-STORAGE).
+- Admin console, user page: new "Sign out everywhere" button (permission `users.suspend`, reason required) that calls the existing
+  `POST /v1/admin/users/:id/sessions/revoke` from run 18. Closes the gap noted in runs 18 and 19. Server tests for that route
+  (reason required, permission needed, not on yourself, audited) already exist; no API change, no migration, no setting.
+- Checks: lint, typecheck, 224 API tests, secret scan, audit pass. No auth code changed, so no new live walk.
+
+### Found, not built
+- Phone change without password (run 18, low risk). No jailbreak/root detection or screenshot blocking on the mobile app; not
+  proportionate yet, decide before handling ID document images on device.
+- UAE PASS, Central Bank rules, Anthropic and Expo changelogs still not covered.
+
+### Needs a human decision
+- Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions).
