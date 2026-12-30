@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { AuthSession, DealDetailDTO, LegalProfileDTO } from '@cm/shared';
 import { UaePassOAuth, type UaePassProfile, type UaePassProvider } from '../src/providers/uaepass';
@@ -234,6 +234,31 @@ describe('UAE PASS', () => {
     const profile = await p.exchange('c');
     expect(profile).toEqual({ uuid: 'u1', userType: 'SOP3', fullName: 'A Person', email: 'a@example.com' });
     expect(calls).toEqual(['https://stg-id.uaepass.ae/idshub/token', 'https://stg-id.uaepass.ae/idshub/userinfo']);
+  });
+
+  it('adapter bounds every provider call with a timeout signal and fails when the provider hangs', async () => {
+    const signals: Array<AbortSignal | undefined> = [];
+    const ok = new UaePassOAuth('staging', 'client', 'secret', 'https://api.example.com/cb', async (url, init) => {
+      signals.push(init?.signal);
+      return url.endsWith('/token')
+        ? { ok: true, status: 200, json: async () => ({ access_token: 'tok' }) }
+        : { ok: true, status: 200, json: async () => ({ uuid: 'u1', userType: 'SOP2' }) };
+    });
+    await ok.exchange('c');
+    expect(signals).toHaveLength(2);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+    // A provider that never answers: the signal aborts the call and the exchange rejects.
+    const hung = new UaePassOAuth('staging', 'client', 'secret', 'https://api.example.com/cb', (_url, init) =>
+      new Promise((_res, rej) => {
+        if (init?.signal?.aborted) rej(new Error('aborted'));
+        else init?.signal?.addEventListener('abort', () => rej(new Error('aborted')));
+      }));
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
+    try {
+      await expect(hung.exchange('c')).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

@@ -639,3 +639,28 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions).
+
+## 2026-12-30 (run 21: UAE PASS relying-party review, provider call timeouts)
+
+### Researched
+- UAE PASS relying-party practice (third-party integration guides, not the official documentation, so treat as secondary): random single-use
+  state bound to the starting session, exact registered redirect URI, server-side code exchange only, never join accounts by email or phone
+  (use the UAE PASS uuid), keep `returnTo` server-side, do not log codes or tokens, do not store the full userinfo response.
+  <https://www.sultanbyte.com/uae-pass-production-authentication-guide>
+  Our adapter already follows these (state, device-held verifier plus one-time ticket, uuid linking, Emirates ID number not read).
+  Not confirmed from official sources: PKCE and ID-token/nonce support at UAE PASS; confirm during the staging assessment.
+- CBUAE payment rules: search returned only law-firm and consultancy summaries (e.g. <https://www.legal500.com/intelligence/united-arab-emirates/finance-and-banking/uae-payment-service-provider-regulation-cbuae-rpscs-licensing-capital-and-compliance>).
+  Nothing read in detail; no change. Licensing questions stay with the owner's lawyer.
+- Not covered: Anthropic and Expo changelogs.
+
+### Changed
+- `providers/uaepass.ts`: the token and userinfo calls now carry a 10 second timeout (`AbortSignal.timeout`), like every other provider.
+  Before, a silent UAE PASS could hold a sign-in request open. No migration, no setting.
+- Test (`legal.test.ts`): both calls carry an abort signal; a provider that never answers makes the exchange fail.
+- Checks: lint, typecheck, 225 API tests, secret scan and audit pass. No auth flow logic changed, so no live walk.
+
+### Found, not built
+- PKCE and nonce for UAE PASS (only if the staging assessment says it is supported). Phone change without password (run 18).
+
+### Needs a human decision
+- Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding).

@@ -41,12 +41,14 @@ export class UaePassNotConfigured implements UaePassProvider {
 
 const HOSTS = { staging: 'https://stg-id.uaepass.ae', production: 'https://id.uaepass.ae' } as const;
 const SCOPE = 'urn:uae:digitalid:profile:general';
+/** Every call to UAE PASS is bounded so a slow or silent provider cannot hold a request open (same limit as the other providers). */
+const TIMEOUT_MS = 10_000;
 const ACR = {
   web: 'urn:safelayer:tws:policies:authentication:level:low',
   app: 'urn:digitalid:authentication:flow:mobileondevice',
 } as const;
 
-type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 export class UaePassOAuth implements UaePassProvider {
   readonly available = true;
@@ -77,12 +79,13 @@ export class UaePassOAuth implements UaePassProvider {
       method: 'POST',
       headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: this.redirectUri }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!tokenRes.ok) throw new Error(`UAE PASS token request failed (${tokenRes.status})`);
     const token = (await tokenRes.json()) as { access_token?: unknown };
     if (typeof token.access_token !== 'string' || !token.access_token) throw new Error('UAE PASS returned no access token');
 
-    const infoRes = await this.fetchImpl(`${host}/idshub/userinfo`, { headers: { authorization: `Bearer ${token.access_token}` } });
+    const infoRes = await this.fetchImpl(`${host}/idshub/userinfo`, { headers: { authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!infoRes.ok) throw new Error(`UAE PASS profile request failed (${infoRes.status})`);
     const info = (await infoRes.json()) as Record<string, unknown>;
     const uuid = typeof info.uuid === 'string' ? info.uuid : '';
