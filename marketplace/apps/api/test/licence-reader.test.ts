@@ -34,6 +34,21 @@ describe('licence file reading', () => {
     expect(String(init!.body)).not.toContain('sk-test');
   });
 
+  it('refuses an answer that is cut off, oversized, has extra keys, a fake date or control characters', async () => {
+    const reply = (text: string, stop = 'end_turn') =>
+      (async () => new Response(JSON.stringify({ stop_reason: stop, content: [{ type: 'text', text }] }))) as unknown as typeof fetch;
+    const file = { bytes: Buffer.from('x'), mime: 'image/png' };
+    const base = { readable: true, tradeName: 'A', licenceNumber: '1', expiresOn: '2030-01-01', authority: 'DET' };
+    const run = (o: object, stop?: string) => new ClaudeLicenceReader('sk-test-1234567890', reply(JSON.stringify({ ...base, ...o }), stop)).read(file);
+    await expect(run({})).resolves.toMatchObject({ tradeName: 'A' });
+    await expect(run({}, 'max_tokens')).rejects.toThrow(/did not finish/);
+    await expect(run({}, 'refusal')).rejects.toThrow(/did not finish/);
+    await expect(run({ tradeName: 'x'.repeat(201) })).rejects.toThrow();
+    await expect(run({ licenceNumber: 'AB\u0000CD' })).rejects.toThrow();
+    await expect(run({ expiresOn: '2030-02-31' })).rejects.toThrow();
+    await expect(run({ approved: true })).rejects.toThrow();
+  });
+
   it('rejects a business whose file disagrees, and sends a matching file to staff', async () => {
     const ctx = app.ctx as { licenceReader: unknown };
     ctx.licenceReader = { configured: true, read: async () => read({ licenceNumber: 'WRONG-1' }) };

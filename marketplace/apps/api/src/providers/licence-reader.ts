@@ -6,13 +6,27 @@ import { z } from 'zod';
  * that agrees with the typed details goes to staff, and only a mismatch is rejected here.
  * Needs ANTHROPIC_API_KEY on the server. The file is sent to the provider for reading only.
  */
-export const licenceReadSchema = z.object({
-  readable: z.boolean(),
-  tradeName: z.string().nullable(),
-  licenceNumber: z.string().nullable(),
-  expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-  authority: z.string().nullable(),
-});
+// The answer comes from a model reading an untrusted file, so treat it as untrusted input (OWASP API10):
+// bounded strings without control characters, a real calendar date, and no extra keys.
+const printed = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((v) => !/[\p{Cc}\p{Cf}]/u.test(v), 'control characters are not allowed')
+    .nullable();
+const isRealDate = (v: string) => {
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+export const licenceReadSchema = z
+  .object({
+    readable: z.boolean(),
+    tradeName: printed(200),
+    licenceNumber: printed(64),
+    expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate, 'not a real date').nullable(),
+    authority: printed(200),
+  })
+  .strict();
 export type LicenceRead = z.infer<typeof licenceReadSchema>;
 
 export interface LicenceReader {
@@ -46,7 +60,9 @@ export class ClaudeLicenceReader implements LicenceReader {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) throw new Error(`Licence reading failed (${res.status})`);
-    const body = (await res.json()) as { content?: { type: string; text?: string }[] };
+    const body = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] };
+    // A cut-off or refused answer is never read as a result.
+    if (body.stop_reason && body.stop_reason !== 'end_turn' && body.stop_reason !== 'stop_sequence') throw new Error('Licence reading did not finish');
     const text = body.content?.find((c) => c.type === 'text')?.text ?? '';
     const json = /\{[\s\S]*\}/.exec(text)?.[0];
     if (!json) throw new Error('Licence reading returned no result');

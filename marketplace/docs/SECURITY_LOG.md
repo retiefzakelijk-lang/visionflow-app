@@ -664,3 +664,31 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 
 ### Needs a human decision
 - Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding).
+
+## 2026-12-31 (run 22: Anthropic model status, Expo SDK age, licence reader output validation)
+
+### Researched
+- Anthropic model deprecations page: `claude-opus-5-5` (retirement not before 22 Sep 2027) and `claude-sonnet-5-5` (not before 28 Sep 2027),
+  the two models the app calls, are both Active. Nothing to change. <https://platform.claude.com/docs/en/about-claude/model-deprecations>
+- Expo SDK 56 changelog (released 21 May 2026, React Native 0.85, Hermes v1 default, `fetch` changes). It lists no CVEs. The app is on SDK 54,
+  two or more releases behind; support dates for SDK 54 are not stated on that page. <https://expo.dev/changelog/sdk-56.md>
+- OWASP API Security Top 10 API10 (unsafe consumption of APIs) used as a checklist against the three Claude-backed providers.
+- Note: the `add_repo` tool was not available in this run's tool list; the existing clone and the `claude/daily-hardening` branch were used.
+
+### Changed
+- `providers/licence-reader.ts`: the licence reader answer is now treated as untrusted. Strings are length-capped (name 200, number 64,
+  authority 200) and refuse control characters, `expiresOn` must be a real calendar date (not 2030-02-31), unknown keys are rejected, and an
+  answer whose `stop_reason` is not a normal finish (cut off or refused) is never read. No migration, no setting.
+- Test (`licence-reader.test.ts`): normal answer passes; max_tokens and refusal stops, oversized name, control character, fake date and an
+  extra `approved` key are each refused.
+- Checks: lint, typecheck, 226 API tests, secret scan, audit pass (test databases recreated with `pnpm db:setup-local`). No auth code
+  changed, so no live walk.
+
+### Found, not built
+- Plan the Expo SDK 54 to 56/57 upgrade (a larger change: Hermes v1, `expo/fetch`, Xcode 26.4 minimum). Not a small safe step.
+- Brief reader and content review already use zod-checked structured output; not changed. Phone change without password (run 18) and
+  UAE PASS PKCE/nonce still open.
+
+### Needs a human decision
+- Whether and when to upgrade the mobile app from Expo SDK 54. Earlier items stand (SMS sender ID, PDPL contact, session timeouts,
+  Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding).
