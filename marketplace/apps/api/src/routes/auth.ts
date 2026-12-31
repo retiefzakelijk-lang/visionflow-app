@@ -25,6 +25,7 @@ import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { meDTO } from '../services/profiles';
 import { assertAcceptablePassword } from '../lib/password-policy';
 import { describeDevice } from '../lib/device';
+import { requirePassword } from '../lib/reauth';
 import { sendNewDeviceEmail, sendPasswordChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
@@ -314,6 +315,17 @@ export async function authRoutes(app: FastifyInstance) {
     const user = requireUser(req);
     const input = parse(updatePhoneSchema, req.body);
     const phone = `${input.phoneCountryCode}${input.phoneNumber}`;
+    // ASVS 5.0 7.5.1: replacing a number that was already verified needs the password again, so a stolen unlocked phone
+    // cannot quietly point the account's codes somewhere else. A number that was never verified (sign-up typo) is free to fix.
+    const current = await ctx.db.sql.one<{ phone: string | null; phone_verified_at: Date | null; phone_verified_number: string | null }>(
+      `SELECT phone, phone_verified_at, phone_verified_number FROM users WHERE id=$1`,
+      [user.id],
+    );
+    const replacingVerified = current.phone_verified_at !== null && current.phone_verified_number !== phone;
+    if (replacingVerified) {
+      if (!input.currentPassword) throw new AppError(400, 'PASSWORD_REQUIRED', 'Enter your password to change a verified mobile number.', { currentPassword: 'Required' });
+      await requirePassword(ctx, user.id, input.currentPassword);
+    }
     await ctx.db.tx(async (sql) => {
       const taken = await sql.maybe(`SELECT 1 FROM users WHERE phone=$1 AND phone_verified_at IS NOT NULL AND phone_verified_number=$1 AND id <> $2`, [phone, user.id]);
       if (taken) throw new AppError(409, 'PHONE_IN_USE', 'This number is already used by another account.', { phoneNumber: 'Already in use' });

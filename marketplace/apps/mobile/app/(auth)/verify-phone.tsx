@@ -6,6 +6,7 @@ import { api, ApiError, errorMessage } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { Banner, Button, Field, Screen, Segmented, Text } from '@/components';
 import { CodeInput } from '@/features/CodeInput';
+import { PasswordField } from '@/features/PasswordField';
 import { homeRouteFor } from '@/lib/routing';
 import { colors, space } from '@/theme';
 
@@ -22,6 +23,9 @@ export default function VerifyPhone() {
   const [cooldown, setCooldown] = useState(0);
   const [editing, setEditing] = useState(!user?.phone);
   const [number, setNumber] = useState('');
+  const [password, setPassword] = useState('');
+  // Replacing a number that is already verified needs the password (the server enforces this too).
+  const needsPassword = Boolean(user?.phoneVerified);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -55,7 +59,7 @@ export default function VerifyPhone() {
     setBusy(true);
     setError(undefined);
     try {
-      const me = await api.put<MeUser>('/v1/me/phone', { phoneCountryCode: '+971', phoneNumber: number });
+      const me = await api.put<MeUser>('/v1/me/phone', { phoneCountryCode: '+971', phoneNumber: number, ...(needsPassword ? { currentPassword: password } : {}) });
       setUser(me);
       setEditing(false);
       setSentTo(null);
@@ -93,7 +97,9 @@ export default function VerifyPhone() {
       {editing ? (
         <View style={{ gap: space.md }}>
           <Field label="UAE mobile number" value={number} onChangeText={(t) => setNumber(t.replace(/\D/g, ''))} keyboardType="number-pad" hint="Without the +971 code, for example 501234567." />
-          <Button label="Save number" onPress={saveNumber} loading={busy} disabled={number.length < 6} />
+          {needsPassword ? <PasswordField label="Your password" value={password} onChangeText={setPassword} textContentType="password" autoComplete="current-password" hint="Needed to change a verified number." /> : null}
+          {error ? <Banner tone="danger" body={error} /> : null}
+          <Button label="Save number" onPress={saveNumber} loading={busy} disabled={number.length < 6 || (needsPassword && !password)} />
         </View>
       ) : (
         <>

@@ -82,6 +82,8 @@ export const phoneSendSchema = z.object({ channel: phoneChannelSchema.default('s
 export const updatePhoneSchema = z.object({
   phoneCountryCode: z.string().regex(/^\+\d{1,4}$/, 'Use a code like +971'),
   phoneNumber: z.string().trim().regex(/^\d{6,14}$/, 'Enter digits only'),
+  /** Needed only when replacing a number that is already verified. */
+  currentPassword: z.string().max(200).optional(),
 });
 
 export const otpVerifySchema = z.object({

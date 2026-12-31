@@ -45,9 +45,25 @@ describe('sign-up: terms, phone codes and legal documents', () => {
     expect(rejected.body.error.code).toBe('PHONE_IN_USE');
 
     const fresh = String(500000000 + Math.floor(Math.random() * 99999999));
-    await expectOk(call(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: fresh }));
+    await expectOk(call(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: fresh, currentPassword: 'correct-horse-42' }));
     const row = await app.ctx.db.sql.one<{ phone_verified_at: string | null }>(`SELECT phone_verified_at FROM users WHERE id=$1`, [a.userId]);
     expect(row.phone_verified_at).toBeNull();
+  });
+
+  it('replacing a verified number needs the password; fixing an unverified number does not', async () => {
+    const a = await register(app, 'creator');
+    const fresh = () => String(500000000 + Math.floor(Math.random() * 99999999));
+    const none = await call<Err>(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: fresh() });
+    expect(none.status).toBe(400);
+    expect(none.body.error.code).toBe('PASSWORD_REQUIRED');
+    const wrong = await call<Err>(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: fresh(), currentPassword: 'Not-the-password-1!' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.code).toBe('CURRENT_PASSWORD_INVALID');
+    const still = await app.ctx.db.sql.one<{ phone_verified_at: string | null }>(`SELECT phone_verified_at FROM users WHERE id=$1`, [a.userId]);
+    expect(still.phone_verified_at).not.toBeNull();
+
+    const b = await register(app, 'creator', { verifyPhone: false });
+    await expectOk(call(app, 'PUT', '/v1/me/phone', b.token, { phoneCountryCode: '+971', phoneNumber: fresh() }));
   });
 
   it('serves the legal documents with a draft flag and the company details', async () => {

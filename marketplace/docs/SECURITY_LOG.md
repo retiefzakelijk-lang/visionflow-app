@@ -692,3 +692,33 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Whether and when to upgrade the mobile app from Expo SDK 54. Earlier items stand (SMS sender ID, PDPL contact, session timeouts,
   Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding).
+
+## 2026-12-31 (run 23: ASVS 7.5.1 re-authentication for phone change)
+
+### Researched
+- OWASP ASVS 5.0 requirement 7.5.1 (level 2): full re-authentication before changing sensitive account attributes that can affect
+  authentication, named as email address, phone number, MFA configuration and account recovery information. Read through a third-party
+  summary, not the ASVS text itself. <https://safeguard.sh/resources/blog/asvs-5-v7-5-1-reauthenticate-before-account-changes>
+- Only this one angle was researched this run (a search on re-authentication before changing a phone number or recovery factor).
+  Provider changelogs, UAE rules and stack advisories were not re-checked today; run 22 covered the model and Expo status.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used.
+
+### Changed
+- `PUT /v1/me/phone` now needs `currentPassword` when the number being replaced is already verified (a different number from the
+  verified one). Missing password gives 400 `PASSWORD_REQUIRED`; a wrong one gives 400 `CURRENT_PASSWORD_INVALID` and counts toward the
+  8-try lockout, committed on its own. Fixing a number that was never verified (sign-up typo) still needs no password.
+- The password re-check moved from `routes/sessions.ts` to `lib/reauth.ts` so both routes share one implementation (no behaviour change there).
+- Mobile "Verify your mobile number" screen shows a password field when the current number is verified, and shows save errors in a banner.
+- Test (`signup-verification.test.ts`): replacing a verified number without a password and with a wrong password is refused and the
+  verification stays; an unverified number can still be fixed without one. The existing change test now sends the password.
+- No migration, setting or secret.
+- Checks: lint, typecheck, 227 API tests, secret scan, audit pass (test databases recreated with `pnpm db:setup-local`). Sign-up, email
+  and phone codes, reset and sign-in are covered by the integration tests; no separate live walk against a started server this run.
+
+### Found, not built
+- Other ASVS 7.5.1 items not checked: email change, MFA setup/removal and recovery changes were not reviewed this run.
+- Reset-by-phone does not exist (reset codes go by email), so the phone is a verification channel only; the password rule is added anyway as defence in depth.
+
+### Needs a human decision
+- None new. Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions,
+  UAE PASS onboarding, Expo SDK upgrade).
