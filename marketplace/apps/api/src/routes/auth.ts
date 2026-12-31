@@ -26,7 +26,7 @@ import { meDTO } from '../services/profiles';
 import { assertAcceptablePassword } from '../lib/password-policy';
 import { describeDevice } from '../lib/device';
 import { requirePassword } from '../lib/reauth';
-import { sendNewDeviceEmail, sendPasswordChangedEmail } from '../services/security-mail';
+import { sendMfaEnabledEmail, sendNewDeviceEmail, sendPasswordChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
@@ -378,8 +378,11 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/mfa/setup', strict, async (req) => {
     const user = requireUser(req);
     if (user.role !== 'admin' && user.role !== 'support') throw new AppError(403, 'FORBIDDEN', 'MFA enrolment is for staff accounts');
+    // ASVS 7.5.1 / NIST SP 800-63B-4: adding an authenticator needs a fresh password check.
+    const { currentPassword } = z.object({ currentPassword: z.string().min(1).max(256) }).parse(req.body ?? {});
     const row = await ctx.db.sql.one<{ mfa_enabled_at: Date | null }>(`SELECT mfa_enabled_at FROM users WHERE id=$1`, [user.id]);
     if (row.mfa_enabled_at) throw new AppError(409, 'MFA_ALREADY_ENABLED', 'MFA is already enabled for this account');
+    await requirePassword(ctx, user.id, currentPassword);
     const secret = newTotpSecret();
     await ctx.db.sql.exec(`UPDATE users SET mfa_secret=$2 WHERE id=$1`, [user.id, sealSecret(ctx.cfg, secret)]);
     return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
@@ -388,7 +391,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/mfa/enable', strict, async (req) => {
     const user = requireUser(req);
     const { code } = z.object({ code: z.string().regex(/^\d{6}$/) }).parse(req.body);
-    return ctx.db.tx(async (sql) => {
+    const session = await ctx.db.tx(async (sql) => {
       const row = await sql.one<{ mfa_secret: string | null; mfa_enabled_at: Date | null }>(`SELECT mfa_secret, mfa_enabled_at FROM users WHERE id=$1 FOR UPDATE`, [user.id]);
       if (!row.mfa_secret || row.mfa_enabled_at) throw new AppError(409, 'MFA_NOT_PENDING', 'Start MFA setup first');
       if (!verifyTotp(openSecret(ctx.cfg, row.mfa_secret) ?? '', code)) throw new AppError(400, 'MFA_CODE_INVALID', 'That authenticator code is not correct');
@@ -396,6 +399,9 @@ export async function authRoutes(app: FastifyInstance) {
       await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'admin.mfa_enabled', 'user', user.id);
       return issueSession(ctx, sql, user.id, user.role, new Date(), undefined, req.headers['user-agent'], req.ip);
     });
+    // Tell the account owner by email (NIST SP 800-63B-4: notify when an authenticator is added). Best effort.
+    await sendMfaEnabledEmail(ctx, user.email, user.fullName);
+    return session;
   });
 
   app.get('/me', async (req) => meDTO(ctx, requireUser(req).id));

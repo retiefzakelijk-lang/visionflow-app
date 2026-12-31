@@ -722,3 +722,29 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - None new. Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions,
   UAE PASS onboarding, Expo SDK upgrade).
+
+## 2026-12-31 (run 24: ASVS 7.5.1 and NIST authenticator events for staff MFA enrolment)
+
+### Researched
+- NIST SP 800-63B-4, authenticator events: adding an authenticator needs authentication at the level it will be used at, and the person must
+  be notified through a channel independent of the binding transaction; invalidating one should also be notified. <https://pages.nist.gov/800-63-4/sp800-63b/events>
+- Review of this codebase against that: there is no email-change route (email cannot change), so the open ASVS 7.5.1 items from run 23 reduce
+  to staff MFA enrolment. Only this angle was researched; provider changelogs, UAE rules and stack advisories were not re-checked today.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used.
+
+### Changed
+- `POST /v1/auth/mfa/setup` now needs `currentPassword` (wrong: 400 `CURRENT_PASSWORD_INVALID`, counted toward the 8-try lockout; missing: 400).
+  A failed check leaves no pending secret.
+- Turning MFA on (`/v1/auth/mfa/enable`) now emails the account owner a notice (`mfa_enabled` template, no code or secret in it). Best effort.
+- Test `test/mfa-enrolment.test.ts`: missing and wrong password refused with no secret stored, wrong code refused with no mail, success sends one notice.
+- No migration, setting or secret. No client calls these two routes yet (staff enrol through the API), so no UI change.
+- Checks: lint, typecheck, 228 API tests, secret scan, audit pass. Only staff MFA routes changed, so no live sign-up walk (covered by integration tests).
+
+### Found, not built
+- No route exists to remove or reset staff MFA; recovery is by an operator with database access (`scripts/create-admin`). Needs a design
+  (two-person approval) before building.
+- Phone change notice by email to the account owner is not sent (the old number is not notified). Small follow-up.
+
+### Needs a human decision
+- How a staff member who lost their authenticator is recovered. Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node
+  hosting version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).

@@ -31,3 +31,20 @@ export async function sendNewDeviceEmail(ctx: AppContext, to: string, fullName: 
     /* ignored on purpose */
   }
 }
+
+/**
+ * Security notice after two-step sign-in (an authenticator app) is switched on for a staff account
+ * (NIST SP 800-63B-4: tell the person when an authenticator is added). Holds no code or secret, so it is safe to log.
+ */
+export async function sendMfaEnabledEmail(ctx: AppContext, to: string, fullName: string): Promise<void> {
+  try {
+    await ctx.email.send({
+      to,
+      template: 'mfa_enabled',
+      subject: 'Two-step sign-in was turned on',
+      body: `Hi ${fullName},\n\nTwo-step sign-in with an authenticator app was just turned on for your account. If this was you, no action is needed.\n\nIf it was not you, reset your password now from the sign-in screen. That signs every device out. Then contact support.`,
+    });
+  } catch {
+    /* ignored on purpose */
+  }
+}
