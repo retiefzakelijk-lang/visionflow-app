@@ -48,3 +48,26 @@ export async function sendMfaEnabledEmail(ctx: AppContext, to: string, fullName:
     /* ignored on purpose */
   }
 }
+
+/** Show only the last 3 digits of a number in a notice, so the email never carries the full number. */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length <= 3 ? '***' : `${'*'.repeat(Math.min(digits.length - 3, 8))}${digits.slice(-3)}`;
+}
+
+/**
+ * Security notice to the account's email when a verified mobile number is replaced (NIST SP 800-63B-4 authenticator events:
+ * notify through a channel other than the one that changed). Holds no code; the number is masked. Best effort.
+ */
+export async function sendPhoneChangedEmail(ctx: AppContext, to: string, fullName: string, newPhone: string): Promise<void> {
+  try {
+    await ctx.email.send({
+      to,
+      template: 'phone_changed',
+      subject: 'Your mobile number was changed',
+      body: `Hi ${fullName},\n\nThe mobile number on your account was just changed to ${maskPhone(newPhone)}. If this was you, no action is needed.\n\nIf it was not you, reset your password now from the sign-in screen. That signs every device out. Then contact support.`,
+    });
+  } catch {
+    /* ignored on purpose */
+  }
+}

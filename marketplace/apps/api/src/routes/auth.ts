@@ -26,7 +26,7 @@ import { meDTO } from '../services/profiles';
 import { assertAcceptablePassword } from '../lib/password-policy';
 import { describeDevice } from '../lib/device';
 import { requirePassword } from '../lib/reauth';
-import { sendMfaEnabledEmail, sendNewDeviceEmail, sendPasswordChangedEmail } from '../services/security-mail';
+import { sendMfaEnabledEmail, sendNewDeviceEmail, sendPasswordChangedEmail, sendPhoneChangedEmail } from '../services/security-mail';
 import { recordAcceptance } from '../services/terms';
 import { parse, requireUser } from '../server';
 
@@ -336,6 +336,7 @@ export async function authRoutes(app: FastifyInstance) {
       await sql.exec(`UPDATE verification_codes SET consumed_at=now() WHERE user_id=$1 AND purpose='verify_phone' AND consumed_at IS NULL`, [user.id]);
       await audit(sql, { id: user.id, role: user.role, ip: req.ip }, 'user.phone_changed', 'user', user.id);
     });
+    if (replacingVerified) await sendPhoneChangedEmail(ctx, user.email, user.fullName, phone);
     return meDTO(ctx, user.id);
   });
 

@@ -748,3 +748,29 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - How a staff member who lost their authenticator is recovered. Earlier items stand (SMS sender ID, PDPL contact, session timeouts, Node
   hosting version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).
+
+## 2027-01-01 (run 25: OWASP Mobile Top 10 pass, Fastify advisory recheck, phone change notice)
+
+### Researched
+- OWASP Mobile Top 10 (2024) result pages and a React Native fintech checklist, only as a scan; no new gap found beyond items already logged
+  (storage in run 20, session handling in runs 18 and 19). <https://owasp.org/www-project-mobile-top-10/>
+- Fastify advisories re-checked against our locked 5.12.10: schema validation bypass for root-level primitive bodies (fixed 5.12.1)
+  <https://securitycontext.com/cve/CVE-2026-18504> and memory amplification from tiny body chunks (fixed 5.12.9)
+  <https://intel.fencer.dev/CVE-2026-135218>. Both are fixed in our version; we already set a request timeout (run 6).
+- `pnpm security:audit`: no high or critical advisory reaches the server, console or shared package.
+- Not re-checked today: provider changelogs, UAE rules, email deliverability.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used.
+
+### Changed
+- When a verified mobile number is replaced (`PUT /v1/me/phone`, password already required), the account email gets a `phone_changed` notice
+  with the new number masked to its last 3 digits, no code. Best effort. Fixing a never-verified number sends nothing.
+- Test (`signup-verification.test.ts`): wrong password sends no notice; verified replacement sends exactly one, masked; unverified fix sends none.
+- No migration, setting or secret. Checks: lint, typecheck, API tests, secret scan, audit pass. No live sign-up walk (only a notice added
+  to an existing route; covered by integration tests).
+
+### Found, not built
+- Old number is not notified by SMS (would cost per message; email only).
+
+### Needs a human decision
+- None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE
+  geo permissions, UAE PASS onboarding, Expo SDK upgrade).

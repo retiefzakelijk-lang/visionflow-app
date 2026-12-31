@@ -66,6 +66,26 @@ describe('sign-up: terms, phone codes and legal documents', () => {
     await expectOk(call(app, 'PUT', '/v1/me/phone', b.token, { phoneCountryCode: '+971', phoneNumber: fresh() }));
   });
 
+  it('emails a masked notice only when a verified number is replaced', async () => {
+    const count = (email: string) =>
+      app.ctx.db.sql.one<{ n: number; body: string | null }>(`SELECT count(*)::int AS n, max(body) AS body FROM outbound_messages WHERE recipient=$1 AND template='phone_changed'`, [email]);
+    const a = await register(app, 'creator');
+    const aEmail = (await app.ctx.db.sql.one<{ email: string }>(`SELECT email FROM users WHERE id=$1`, [a.userId])).email;
+    const wrong = await call<Err>(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: '501234567', currentPassword: 'Not-the-password-1!' });
+    expect(wrong.status).toBe(400);
+    expect((await count(aEmail)).n).toBe(0);
+    await expectOk(call(app, 'PUT', '/v1/me/phone', a.token, { phoneCountryCode: '+971', phoneNumber: '501234567', currentPassword: 'correct-horse-42' }));
+    const sent = await count(aEmail);
+    expect(sent.n).toBe(1);
+    expect(sent.body).toContain('567');
+    expect(sent.body).not.toContain('501234567');
+
+    const b = await register(app, 'creator', { verifyPhone: false });
+    const bEmail = (await app.ctx.db.sql.one<{ email: string }>(`SELECT email FROM users WHERE id=$1`, [b.userId])).email;
+    await expectOk(call(app, 'PUT', '/v1/me/phone', b.token, { phoneCountryCode: '+971', phoneNumber: '509876543' }));
+    expect((await count(bEmail)).n).toBe(0);
+  });
+
   it('serves the legal documents with a draft flag and the company details', async () => {
     const docs = await expectOk(call<{ version: string; reviewedByLawyer: boolean; documents: { kind: string; body?: string; title: string }[] }>(app, 'GET', '/v1/legal-documents', undefined));
     expect(docs.reviewedByLawyer).toBe(false);
