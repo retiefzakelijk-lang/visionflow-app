@@ -25,6 +25,19 @@ describe('account deletion', () => {
     const row = await app.ctx.db.sql.one<{ status: string; email: string }>(`SELECT status, email FROM users WHERE id=$1`, [creator.userId]);
     expect(row.status).toBe('active');
     expect(row.email).toBe(creator.email);
+    const none = await app.ctx.db.sql.one<{ n: number }>(`SELECT count(*)::int AS n FROM outbound_messages WHERE recipient=$1 AND template='account_deleted'`, [creator.email]);
+    expect(none.n).toBe(0);
+  });
+
+  it('confirms the deletion by email to the former address, once', async () => {
+    const creator = await createCreator(app, admin);
+    await expectOk(call(app, 'POST', PATH, creator.token, { password: 'correct-horse-42', confirm: 'DELETE' }));
+    const m = await app.ctx.db.sql.one<{ n: number; body: string }>(
+      `SELECT count(*)::int AS n, max(body) AS body FROM outbound_messages WHERE recipient=$1 AND template='account_deleted'`,
+      [creator.email],
+    );
+    expect(m.n).toBe(1);
+    expect(m.body).not.toContain(creator.email);
   });
 
   it('is refused while a deal is in progress, for both sides', async () => {

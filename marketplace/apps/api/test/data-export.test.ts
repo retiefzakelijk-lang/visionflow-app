@@ -20,9 +20,24 @@ describe('personal data export', () => {
     const wrong = await call<Err>(app, 'POST', PATH, creator.token, { password: 'not-my-password' });
     expect(wrong.status).toBe(403);
     expect(wrong.body.error.code).toBe('PASSWORD_INVALID');
+    // A refused request sends no notice.
+    const none0 = await app.ctx.db.sql.one<{ n: number }>(`SELECT count(*)::int AS n FROM outbound_messages WHERE recipient=$1 AND template='data_export'`, [creator.email]);
+    expect(none0.n).toBe(0);
     const none = await call<Err>(app, 'POST', PATH, creator.token, {});
     expect(none.status).toBe(403);
     expect((await call<Err>(app, 'POST', PATH, creator.token, { password: 'correct-horse-42', extra: 1 })).status).toBe(400);
+  });
+
+  it('emails the owner a notice without the data in it', async () => {
+    const creator = await createCreator(app, admin);
+    await expectOk(call(app, 'POST', PATH, creator.token, { password: 'correct-horse-42' }));
+    const m = await app.ctx.db.sql.one<{ n: number; body: string }>(
+      `SELECT count(*)::int AS n, max(body) AS body FROM outbound_messages WHERE recipient=$1 AND template='data_export'`,
+      [creator.email],
+    );
+    expect(m.n).toBe(1);
+    expect(m.body).not.toContain(creator.email);
+    expect(m.body).not.toMatch(/password_hash|token/i);
   });
 
   it('returns the own records only, with no secrets and no other user', async () => {

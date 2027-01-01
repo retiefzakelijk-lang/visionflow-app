@@ -800,3 +800,31 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE
   geo permissions, UAE PASS onboarding, Expo SDK upgrade).
+
+## 2027-01-01 (run 27: Next.js and jose advisory check, notices for data download and account deletion)
+
+### Researched
+- Next.js middleware/proxy authorization bypasses (CVE-2026-44575 fixed in 15.5.16, CVE-2026-45109 for middleware.ts with Turbopack fixed in
+  15.5.18); reported as exploited by aggregators on 21 Dec 2026, not in CISA KEV as of 22 Dec. Our console is on 15.5.31, so it is past both
+  fixes. The API enforces `requireStaff` itself, so the console middleware is not the only gate. <https://forethreat.com/news/nextjs-middleware-bypass-cve-2026-44575-dec-2026/>
+- `jose` CVE-2026-34240 is in the Swift/Dart library of that name (fixed 0.3.5+1), not the npm package; we lock npm jose 6.3.1 (latest). Not applicable.
+  <https://security-tracker.debian.org/tracker/CVE-2026-34240>
+- Only this angle was researched; provider changelogs, UAE rules and email deliverability were not re-checked today.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used.
+
+### Changed
+- Downloading a copy of personal data (`POST /v1/me/data-export`) now emails the owner a `data_export` notice (no data, code or link).
+- Deleting an account now emails a `account_deleted` confirmation to the address the account had, taken before it is erased.
+- Both are best effort and are not sent when the password or confirmation is refused.
+- Tests: `data-export.test.ts` (refused request sends none; success sends one without the address in the body) and
+  `account-deletion.test.ts` (refused sends none; success sends one).
+- No migration, setting or secret. Checks: lint, typecheck, 232 API tests, secret scan, audit pass. No live sign-up walk (notices on existing routes).
+
+### Found, not built
+- `outbound_messages` keeps the recipient address and body after an account is deleted. Retention or erasure of that log needs a decision
+  on how long mail records must be kept.
+- Phone-build tooling advisories (domutils, image-size, node-forge, tar, ws) remain build-time only.
+
+### Needs a human decision
+- Retention period for the outgoing mail log after account deletion (PDPL). Earlier items stand (staff MFA recovery design, SMS sender ID,
+  PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).

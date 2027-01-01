@@ -89,3 +89,37 @@ export async function sendSessionsEndedEmail(ctx: AppContext, to: string, fullNa
     /* ignored on purpose */
   }
 }
+
+/**
+ * Security notice after the account owner downloads a copy of their data (UAE PDPL right of access).
+ * The file itself is never sent by email. Holds no code or link. Best effort.
+ */
+export async function sendDataExportEmail(ctx: AppContext, to: string, fullName: string): Promise<void> {
+  try {
+    await ctx.email.send({
+      to,
+      template: 'data_export',
+      subject: 'A copy of your data was downloaded',
+      body: `Hi ${fullName},\n\nA copy of the personal data on your account was just downloaded. If this was you, no action is needed.\n\nIf it was not you, reset your password now from the sign-in screen. That signs every device out. Then contact support.`,
+    });
+  } catch {
+    /* ignored on purpose */
+  }
+}
+
+/**
+ * Confirmation to the address an account used, after the owner deleted it. Sent to the address the person
+ * had before it was erased, so a deletion done by someone else who knew the password is noticed. Holds no code or link. Best effort.
+ */
+export async function sendAccountDeletedEmail(ctx: AppContext, to: string, fullName: string): Promise<void> {
+  try {
+    await ctx.email.send({
+      to,
+      template: 'account_deleted',
+      subject: 'Your account was deleted',
+      body: `Hi ${fullName},\n\nYour account was deleted and your personal details were erased. Records we must keep by law, such as payments, stay without your name or email.\n\nIf this was not you, contact support right away.`,
+    });
+  } catch {
+    /* ignored on purpose */
+  }
+}

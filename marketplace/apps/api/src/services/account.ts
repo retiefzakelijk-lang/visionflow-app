@@ -2,6 +2,7 @@ import type { AppContext, AuthUser } from '../context';
 import { audit } from '../lib/audit';
 import { AppError } from '../lib/errors';
 import { verifyPassword } from '../auth/password';
+import { sendAccountDeletedEmail, sendDataExportEmail } from './security-mail';
 
 /** Deal states in which no money or work is still open for either side. */
 const FINISHED_DEAL_STATUSES = ['draft', 'completed', 'cancelled', 'expired', 'refunded'];
@@ -92,6 +93,8 @@ export async function deleteAccount(ctx: AppContext, user: AuthUser, ip: string 
     await audit(sql, { id: user.id, role: user.role, ip }, 'user.deleted', 'user', user.id);
   });
   for (const d of docs) await ctx.storage.remove(d.storage_key);
+  // Sent to the address the account had before it was erased (held only in this request, never stored again).
+  await sendAccountDeletedEmail(ctx, user.email, user.fullName);
 }
 
 export type DataExportInput = { password?: string };
@@ -148,6 +151,7 @@ export async function exportAccountData(ctx: AppContext, user: AuthUser, ip: str
   const assistant = await s.many(`SELECT role, content, created_at FROM assistant_messages WHERE user_id=$1 ORDER BY created_at`, [user.id]);
 
   await audit(s, { id: user.id, role: user.role, ip }, 'user.data_exported', 'user', user.id);
+  await sendDataExportEmail(ctx, user.email, user.fullName);
   return {
     generatedAt: new Date().toISOString(),
     note: 'A copy of the personal data this account holds about you. Payment, ledger and audit records we must keep by law, and ID document images, are not in this file; contact support to ask about them.',
