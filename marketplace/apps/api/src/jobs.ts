@@ -11,10 +11,11 @@ import { dealParties, logActivity } from './services/deals';
 import { notify } from './services/notifications';
 import { audit } from './lib/audit';
 import { runEngagementOnce } from './services/engagement';
-import { purgeIdDocuments } from './services/legal';
+import { purgeIdDocuments, purgeOutboundMessages } from './services/legal';
 
 export async function runJobsOnce(ctx: AppContext) {
   await purgeIdDocuments(ctx).catch((e) => ctx.log.error(String(e)));
+  await purgeOutboundMessages(ctx).catch((e) => ctx.log.error(String(e)));
   const expired = await ctx.db.sql.many<{ deal_id: string }>(
     `SELECT deal_id FROM offer_versions WHERE status='active' AND expires_at <= now() LIMIT 200`,
   );

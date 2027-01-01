@@ -146,6 +146,7 @@ Migration `0006_fee_included_in_price` switches the fee mode to `creator_pays_fe
 - 0017: product name is now Zinfluence. Only replaces the old default brand name, a name an admin set is kept.
 - 0018: `refresh_tokens.ip`; `audit_logs` gets `seq`, `prev_hash` and `row_hash` (a hash chain written by a trigger under an advisory lock). Rows from before the migration have no hash and sit outside the chain. Check it with `GET /v1/admin/audit-chain` (needs `audit.view`).
 - 0019: `outbound_messages.delivery_status` and `delivery_updated_at`; `email_suppressions` (bounced, complained, unsubscribed addresses). A bounced address gets no mail, a complained or unsubscribed one gets no product news.
+- No migration: `compliance.outboundMessageRetentionDays` (setting, default 0 = keep) makes the background job delete `outbound_messages` rows older than that many days, with one `outbound_messages.purged` audit entry holding only the count.
 
 ## Integrity guarantees enforced in the database
 

@@ -449,3 +449,23 @@ export async function purgeIdDocuments(ctx: AppContext): Promise<number> {
   }
   return rows.length;
 }
+
+/**
+ * Deletes records from the outgoing message log once they are older than
+ * `compliance.outboundMessageRetentionDays`. 0 keeps everything. Nothing else is touched: the
+ * notifications a person sees in the app and the audit log stay. One audit entry records the count.
+ */
+export async function purgeOutboundMessages(ctx: AppContext): Promise<number> {
+  const { outboundMessageRetentionDays } = await getSetting(ctx.db.sql, 'compliance');
+  if (!Number.isInteger(outboundMessageRetentionDays) || outboundMessageRetentionDays <= 0) return 0;
+  const gone = await ctx.db.sql.many<{ id: string }>(
+    `DELETE FROM outbound_messages WHERE id IN (
+       SELECT id FROM outbound_messages WHERE created_at < now() - make_interval(days => $1::int) LIMIT 1000
+     ) RETURNING id`,
+    [outboundMessageRetentionDays],
+  );
+  if (gone.length > 0) {
+    await audit(ctx.db.sql, { id: null, role: 'system' }, 'outbound_messages.purged', 'outbound_messages', null, { count: gone.length, olderThanDays: outboundMessageRetentionDays });
+  }
+  return gone.length;
+}

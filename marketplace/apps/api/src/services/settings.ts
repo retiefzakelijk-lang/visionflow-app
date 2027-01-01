@@ -42,6 +42,8 @@ export interface ComplianceSettings {
   autoApproveLicenceFromFile: boolean;
   /** Days after upload, once decided, that an ID document file is deleted. Only the outcome is kept. Set with a lawyer. */
   idDocumentRetentionDays: number;
+  /** Days after sending that a record in the outgoing message log (email, SMS, push) is deleted. 0 keeps records. Set with a lawyer. */
+  outboundMessageRetentionDays: number;
 }
 
 export interface ContentCheckSettings {
@@ -92,7 +94,7 @@ const DEFAULTS = {
   matching: { aiBriefReading: false } as MatchingSettings,
   engagement: { marketingEmailsPerWeek: 2, matchPushesPerWeek: 3, matchMinScore: 70 } as EngagementSettings,
   assistant: { aiAnswers: false } as AssistantSettings,
-  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true, autoApproveLicenceFromFile: true, idDocumentRetentionDays: 30 } as ComplianceSettings,
+  compliance: { requirePermitForActivation: false, showPermitStatusPublicly: true, requireBusinessReviewBeforeOffers: false, requireBusinessVerificationToPay: true, requireCreatorIdentityForPayout: true, minimumCreatorAge: 18, requirePhoneVerification: false, requireLicenceBeforeOffers: true, requireCreatorPhoto: true, autoApproveLicenceFromFile: true, idDocumentRetentionDays: 30, outboundMessageRetentionDays: 0 } as ComplianceSettings,
 };
 type Key = keyof typeof DEFAULTS;
 

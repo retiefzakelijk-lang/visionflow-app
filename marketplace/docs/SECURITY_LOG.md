@@ -828,3 +828,26 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - Retention period for the outgoing mail log after account deletion (PDPL). Earlier items stand (staff MFA recovery design, SMS sender ID,
   PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).
+
+## 2027-01-02 (run 28: retention setting for the outgoing message log)
+
+### Researched
+- UAE PDPL (Federal Decree-Law 45 of 2021) storage limitation: a search returned only titles and the official text link, so no retention period was
+  read or assumed. <https://uaelegislation.gov.ae/en/legislations/1972/download>. The period stays a setting to agree with a lawyer.
+- Only this angle was researched; provider changelogs, stack advisories and email deliverability were not re-checked today.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used. The fresh container had no
+  local `cm` database role; it was created locally for the tests (nothing in the repo).
+
+### Changed
+- New setting `compliance.outboundMessageRetentionDays` (admin console, Settings, compliance; 0 to 3650, default 0 = keep everything, so no behaviour
+  change until someone decides). When above 0, the background job deletes outgoing message log rows older than that, up to 1000 per minute,
+  and writes one `outbound_messages.purged` audit entry with the count only (no addresses). Closes the run 27 "found, not built" item.
+- Test `message-log-retention.test.ts`: 0 keeps old rows; 90 days deletes only older rows and audits the count without addresses; a negative value is refused.
+- No migration, secret or env variable. `docs/DATABASE.md` updated.
+
+### Found, not built
+- Nothing new.
+
+### Needs a human decision
+- How long to keep the outgoing message log (PDPL, agree with a lawyer), then set it in the admin console. Earlier items stand (staff MFA recovery
+  design, SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).
