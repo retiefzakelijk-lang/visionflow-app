@@ -74,6 +74,29 @@ describe('active sessions', () => {
   });
 });
 
+describe('owner is told when devices are signed out', () => {
+  const notices = (email: string) =>
+    app.ctx.db.sql.one<{ n: number; body: string | null }>(`SELECT count(*)::int AS n, max(body) AS body FROM outbound_messages WHERE recipient=$1 AND template='sessions_ended'`, [email]);
+
+  it('sends one notice per sign-out, none when the password is wrong or nothing was ended', async () => {
+    const u = await register(app, 'creator');
+    await secondDevice(u.email);
+    const list = await expectOk(call<SessionDTO[]>(app, 'POST', '/v1/me/sessions/list', u.token, { refreshToken: u.refreshToken }));
+    const target = list.find((s) => !s.current)!;
+    expect((await call(app, 'POST', `/v1/me/sessions/${target.id}/revoke`, u.token, { currentPassword: 'not-my-password-1' })).status).toBe(400);
+    expect((await notices(u.email)).n).toBe(0);
+    expect((await call(app, 'POST', `/v1/me/sessions/${target.id}/revoke`, u.token, { currentPassword: PW })).status).toBe(204);
+    expect((await notices(u.email)).n).toBe(1);
+    // No other device is left, so this ends nothing and sends nothing more.
+    const fresh = await expectOk(call<AuthSession>(app, 'POST', '/v1/auth/refresh', undefined, { refreshToken: u.refreshToken }));
+    const none = await expectOk(call<{ revoked: number }>(app, 'POST', '/v1/me/sessions/revoke-others', fresh.accessToken, { refreshToken: fresh.refreshToken, currentPassword: PW }));
+    expect(none.revoked).toBe(0);
+    const after = await notices(u.email);
+    expect(after.n).toBe(1);
+    expect(after.body).not.toMatch(/https?:|[0-9]{6}/);
+  });
+});
+
 describe('ending sessions needs the password again (ASVS 7.5.2)', () => {
   it('refuses to sign a device out with a wrong or missing password, and leaves it signed in', async () => {
     const u = await register(app, 'creator');

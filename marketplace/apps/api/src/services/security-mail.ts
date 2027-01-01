@@ -71,3 +71,21 @@ export async function sendPhoneChangedEmail(ctx: AppContext, to: string, fullNam
     /* ignored on purpose */
   }
 }
+
+/**
+ * Security notice after the account owner signs out other devices (one device or all others).
+ * Tells the owner through email so a session ended by someone else who knows the password is noticed.
+ * Holds no code or link. Best effort.
+ */
+export async function sendSessionsEndedEmail(ctx: AppContext, to: string, fullName: string, scope: 'one' | 'others'): Promise<void> {
+  try {
+    await ctx.email.send({
+      to,
+      template: 'sessions_ended',
+      subject: 'A device was signed out of your account',
+      body: `Hi ${fullName},\n\n${scope === 'others' ? 'Every other device was' : 'A device was'} just signed out of your account. If this was you, no action is needed.\n\nIf it was not you, reset your password now from the sign-in screen. That signs every device out. Then contact support.`,
+    });
+  } catch {
+    /* ignored on purpose */
+  }
+}

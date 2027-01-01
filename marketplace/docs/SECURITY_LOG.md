@@ -774,3 +774,29 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE
   geo permissions, UAE PASS onboarding, Expo SDK upgrade).
+
+## 2027-01-01 (run 26: UAE PASS documentation check, notice when devices are signed out)
+
+### Researched
+- Official UAE PASS web-application guide, authorize step: parameters are `response_type`, `redirect_uri`, `client_id`, `state` (recommended against CSRF),
+  `scope`, `acr_values`, `ui_locales`. PKCE, `code_challenge` and `nonce` are not mentioned. <https://docs.uaepass.ae/feature-guides/authentication/web-application/1.-obtaining-the-oauth2-access-code>
+- Same guide, token step: `grant_type`, `redirect_uri`, `code` are shown as query parameters, with a Basic authorization header and
+  `Content-Type: multipart/form-data`; no `code_verifier`. <https://docs.uaepass.ae/guides/authentication/web-application/2.-obtaining-the-access-token>
+  Conclusion: PKCE is not documented, so it is not added (an unknown parameter could break the flow). Our state plus device-held verifier stays.
+- Only this angle was researched; provider changelogs, UAE regulation and stack advisories were not re-checked today.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used.
+
+### Changed
+- Signing out one device, or every other device, now emails the account owner a `sessions_ended` notice (no code or link). Best effort, and
+  nothing is sent when the password is wrong or when no other device was signed out.
+- Test (`sessions.test.ts`): wrong password sends nothing; one sign-out sends one notice; "sign out others" with nothing to end sends none.
+- No migration, setting or secret. No live sign-up walk (only a notice added to existing routes; covered by integration tests).
+
+### Found, not built
+- Our UAE PASS token call sends a form-encoded body; the official guide shows query parameters with a multipart body. Unknown which the live
+  service accepts. Not changed without staging access; check it during the staging assessment.
+- `ui_locales` (en/ar) is not sent to UAE PASS; small follow-up once Arabic is supported.
+
+### Needs a human decision
+- None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE
+  geo permissions, UAE PASS onboarding, Expo SDK upgrade).

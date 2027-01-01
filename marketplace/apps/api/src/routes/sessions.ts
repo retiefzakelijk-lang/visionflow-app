@@ -7,7 +7,7 @@ import { audit } from '../lib/audit';
 import { assertAcceptablePassword } from '../lib/password-policy';
 import { AppError, notFound } from '../lib/errors';
 import { parse, requireUser } from '../server';
-import { sendPasswordChangedEmail } from '../services/security-mail';
+import { sendPasswordChangedEmail, sendSessionsEndedEmail } from '../services/security-mail';
 import { describeDevice } from '../lib/device';
 import { issueSession } from './auth';
 import { requirePassword } from '../lib/reauth';
@@ -58,6 +58,7 @@ export async function sessionRoutes(app: FastifyInstance) {
       return true;
     });
     if (!done) throw notFound('Session not found');
+    await sendSessionsEndedEmail(ctx, user.email, user.fullName, 'one');
     return reply.status(204).send();
   });
 
@@ -66,7 +67,7 @@ export async function sessionRoutes(app: FastifyInstance) {
     const user = requireUser(req);
     const { refreshToken, currentPassword } = parse(sessionRevokeOthersSchema, req.body);
     await requirePassword(ctx, user.id, currentPassword);
-    return ctx.db.tx(async (sql) => {
+    const result = await ctx.db.tx(async (sql) => {
       const own = await sql.maybe<{ family_id: string; mfa_verified_at: Date | null }>(
         `SELECT family_id, mfa_verified_at FROM refresh_tokens WHERE token_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()`,
         [sha256(refreshToken), user.id],
@@ -80,6 +81,8 @@ export async function sessionRoutes(app: FastifyInstance) {
       await sql.exec(`UPDATE refresh_tokens SET revoked_at=now() WHERE token_hash=$1`, [sha256(refreshToken)]);
       return { revoked: n, session };
     });
+    if (result.revoked > 0) await sendSessionsEndedEmail(ctx, user.email, user.fullName, 'others');
+    return result;
   });
 
   app.post('/me/password', strict, async (req) => {
