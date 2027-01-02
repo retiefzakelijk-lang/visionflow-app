@@ -851,3 +851,28 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - How long to keep the outgoing message log (PDPL, agree with a lawyer), then set it in the admin console. Earlier items stand (staff MFA recovery
   design, SMS sender ID, PDPL contact, session timeouts, Node hosting version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).
+
+## 2027-01-02 (run 29: OWASP API8 misconfiguration pass, request ids)
+
+### Researched
+- OWASP API Security Top 10 2023, API8 security misconfiguration (headers, CORS, error handling, logging). Search returned general guides only; the existing
+  helmet, CORS and error handler were reviewed against them. <https://owasp.org/projects/api-security-project>
+- Fastify advisories recheck (DoS via HTTP/2 stream reset, fixed 5.12.10; earlier 5.12.9 fixes). Lockfile is on 5.12.10 and the runtime guard already
+  enforces it. <https://patchstack.com/database/npm/plugin/fastify/vulnerability/npm-fastify-vulnerable-to-denial-of-service-via-stream-payloads-leaked-after-an-http-2-stream-reset>
+- Only this angle was researched today. Provider changelogs, UAE rules and email deliverability were not re-checked.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used. Local `cm` role and databases were created locally.
+
+### Changed
+- Every API response now carries a server-made random `x-request-id`; a client-sent id is ignored (no log forging). Logs use the same id.
+- Internal (500) errors include `requestId`; the phone app shows "Reference: XXXXXXXX" so support can find the request. No cause is leaked.
+- The API sends a `Permissions-Policy` header that switches off all browser features.
+- Tests: `security.test.ts` (unique uuid ids, forged id ignored, id on 404, 500 body has reference and no internal detail) and mobile `errors.test.ts`
+  (reference only on internal errors, malformed reference ignored). `docs/SECURITY.md` updated. No migration, setting or secret.
+- Checks: lint, typecheck, 238 API, 76 shared, 36 mobile tests, secret scan and audit pass. No live sign-up walk (no auth logic changed, headers only).
+
+### Found, not built
+- The admin console does not yet show the reference on its own error messages; small follow-up.
+
+### Needs a human decision
+- None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, message log retention period, session timeouts, Node hosting
+  version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).

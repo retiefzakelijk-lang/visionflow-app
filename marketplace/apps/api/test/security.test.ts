@@ -216,5 +216,32 @@ describe('response headers', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['referrer-policy']).toBe('no-referrer');
     expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['permissions-policy']).toContain('camera=()');
+  });
+  it('gives every response its own server-made request id and ignores one sent by the client', async () => {
+    const a = await app.inject({ method: 'GET', url: '/v1/config', headers: { 'x-request-id': 'forged\nid' } });
+    const b = await app.inject({ method: 'GET', url: '/v1/config' });
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    expect(String(a.headers['x-request-id'])).toMatch(uuid);
+    expect(String(b.headers['x-request-id'])).toMatch(uuid);
+    expect(a.headers['x-request-id']).not.toBe(b.headers['x-request-id']);
+    expect(a.headers['x-request-id']).not.toContain('forged');
+  });
+  it('gives a reference for an internal error without leaking the cause', async () => {
+    const sql = app.ctx.db.sql;
+    const original = sql.many.bind(sql);
+    sql.many = (async () => { throw new Error('relation "secret_table" exploded'); }) as typeof sql.many;
+    let res;
+    try { res = await app.inject({ method: 'GET', url: '/v1/legal-documents' }); } finally { sql.many = original; }
+    expect(res.statusCode).toBe(500);
+    const body = res.json() as { error: { code: string; message: string; requestId: string } };
+    expect(body.error.code).toBe('INTERNAL');
+    expect(body.error.requestId).toBe(res.headers['x-request-id']);
+    expect(res.body).not.toContain('secret_table');
+  });
+  it('puts the request id on error responses too', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/does-not-exist' });
+    expect(res.statusCode).toBe(404);
+    expect(res.headers['x-request-id']).toBeTruthy();
   });
 });

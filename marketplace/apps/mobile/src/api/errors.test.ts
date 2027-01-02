@@ -16,6 +16,18 @@ describe('toApiError', () => {
   });
 });
 
+describe('error reference', () => {
+  it('adds a short reference to internal errors only', () => {
+    const e = toApiError(500, { error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.', requestId: '0250c559-4653-413f-b79f-9a828f8770a1' } });
+    expect(errorMessage(e)).toBe('Something went wrong on our side. Please try again. Reference: 0250C559.');
+    expect(errorMessage(toApiError(409, { error: { code: 'CONFLICT', message: 'Changed.', requestId: '0250c559-4653-413f-b79f-9a828f8770a1' } }))).toBe('Changed.');
+  });
+  it('ignores a reference that is not shaped like an id', () => {
+    const e = toApiError(500, { error: { code: 'INTERNAL', message: 'Oops.', requestId: '<script>alert(1)</script>' } });
+    expect(errorMessage(e)).toBe('Oops.');
+  });
+});
+
 describe('mapFieldErrors', () => {
   it('maps nested API paths and aliases onto form fields', () => {
     const e = toApiError(400, { error: { code: 'VALIDATION', message: 'Invalid', fields: { 'terms.price': 'Too low', 'body.email': 'Bad email', uaeAudienceBps: 'Max 100%', weird: 'Other problem' } } });

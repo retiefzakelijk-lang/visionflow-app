@@ -65,9 +65,19 @@ export function networkError(): ApiError {
   return new ApiError(0, 'NETWORK_ERROR', NETWORK_MESSAGE);
 }
 
-/** Human message for any thrown value. */
+/** Short code from an internal-error response, so a person can quote it to support. Empty when there is none. */
+export function errorReference(err: unknown): string {
+  if (!(err instanceof ApiError) || err.code !== 'INTERNAL') return '';
+  const id = (err.details as { requestId?: unknown } | undefined)?.requestId;
+  return typeof id === 'string' && /^[0-9a-f-]{8,40}$/i.test(id) ? id.slice(0, 8).toUpperCase() : '';
+}
+
+/** Human message for any thrown value. Internal errors end with a reference for support. */
 export function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
+  if (err instanceof ApiError) {
+    const ref = errorReference(err);
+    return ref ? `${err.message} Reference: ${ref}.` : err.message;
+  }
   if (err instanceof Error && err.message) return err.message;
   return GENERIC_MESSAGE;
 }

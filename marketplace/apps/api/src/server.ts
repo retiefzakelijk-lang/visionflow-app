@@ -1,5 +1,6 @@
 import { NoIdentityCheck } from './providers/identity-check';
 import { NoLicenceCheck } from './providers/licence-check';
+import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -116,6 +117,10 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
       serializers: { req: (req: { method: string; url: string; ip?: string }) => ({ method: req.method, url: req.url.split('?')[0], remoteAddress: req.ip }) },
     },
     bodyLimit: 1024 * 1024,
+    // Every request gets an unguessable id made here. A client-supplied id is never trusted, so nobody can forge
+    // or inject a value into the logs. The id is returned as `x-request-id` so support can find the exact request.
+    genReqId: () => randomUUID(),
+    requestIdHeader: false,
     // A client may not hold a request open forever (slow or many-chunk bodies, CVE-2026-135218 class).
     requestTimeout: cfg.REQUEST_TIMEOUT_MS,
     connectionTimeout: cfg.REQUEST_TIMEOUT_MS,
@@ -139,6 +144,11 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
   // Responses can hold private data. Unless a route sets its own caching, shared caches must not keep them.
   app.addHook('onSend', async (_req, reply) => {
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+  });
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-request-id', String(req.id));
+    // An API has no use for any browser feature, so all of them are switched off.
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
   });
   await app.register(cors, {
     origin: cfg.CORS_ORIGINS.split(',').map((s) => s.trim()),
@@ -219,7 +229,7 @@ export async function buildApp(opts: { cfg?: Config; ctx?: AppContext } = {}): P
     req.log.error(err);
     if (cfg.NODE_ENV === 'test') console.error(err);
     reportError(cfg, req.log, { source: 'api', name: (err as Error).name, message: e.message, stack: (err as Error).stack, where: `${req.method} ${req.routeOptions?.url ?? 'unknown'}`, requestId: String(req.id) });
-    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.' } });
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.', requestId: String(req.id) } });
   });
 
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Not found' } }));
