@@ -876,3 +876,27 @@ The owner merged the scheduled runs with a parallel line of work, so do not rebu
 ### Needs a human decision
 - None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, message log retention period, session timeouts, Node hosting
   version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).
+
+## 2027-01-02 (run 30: admin console support reference, Next.js advisory recheck)
+
+### Researched
+- Next.js December 2026 security release and the older middleware bypass (CVE-2025-29927, listed by CISA as exploited). Search returned summaries only.
+  The lockfile and `apps/admin` are on 15.5.31, the patched 15.x line named in the December release notes. No action needed.
+  <https://www.shaz3e.com/blog/nextjs-security-release-december-2026/> <https://brandefense.io/security-news/nextjs-december-2026-security-advisories/>
+  <https://github.com/vercel/next.js/security/advisories>
+- Only this angle was researched today. Provider changelogs, UAE rules and email deliverability were not re-checked.
+- Note: the `add_repo` tool was again not in the tool list; the existing clone and `claude/daily-hardening` were used. Local `cm` role and databases were created locally.
+
+### Changed
+- Closes the run 29 "found, not built" item: the admin console now shows "Reference: XXXXXXXX" on internal (500) errors, like the phone app.
+  The check lives in one shared function `supportReference` (`packages/shared/src/error-reference.ts`): only code `INTERNAL` with a well-formed id gives a reference;
+  anything else gives an empty string, so no markup or long text is ever shown.
+- Test `error-reference.test.ts` (valid id, other error code, malformed and missing ids). No migration, setting or secret.
+- Checks: lint, typecheck, 238 API, 79 shared tests, secret scan and audit pass. No live sign-up walk (no auth logic changed).
+
+### Found, not built
+- Nothing new.
+
+### Needs a human decision
+- None new. Earlier items stand (staff MFA recovery design, SMS sender ID, PDPL contact, message log retention period, session timeouts, Node hosting
+  version, Twilio UAE geo permissions, UAE PASS onboarding, Expo SDK upgrade).

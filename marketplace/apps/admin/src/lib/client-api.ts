@@ -3,6 +3,7 @@
  * Browser-side API calls go through the same-origin proxy route (/api/proxy/...), which attaches
  * the session from httpOnly cookies. The browser never sees an access or refresh token.
  */
+import { supportReference } from '@cm/shared';
 import type { ApiError, ApiResult } from './types';
 
 export async function callApi<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<ApiResult<T>> {
@@ -38,5 +39,6 @@ export async function callApi<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DEL
 /** Human message for an API error, with a clearer line for missing permissions. */
 export function errorMessage(error: ApiError): string {
   if (error.code === 'PERMISSION_DENIED') return `You don't have permission for this action. ${error.message}.`;
-  return error.message;
+  const ref = supportReference(error.code, error.requestId);
+  return ref ? `${error.message} Reference: ${ref}.` : error.message;
 }
